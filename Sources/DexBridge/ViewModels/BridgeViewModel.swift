@@ -1969,31 +1969,26 @@ final class BridgeViewModel {
                 }
                 self.wasPhoneCallActive = callActive
 
-                // Thermal & Battery Guard
+                // Thermal & Battery Guard (warn only — never overwrite user's FPS/bitrate settings)
                 if self.config.autoThermalGuard, !self.didTriggerThermalGuard, let info {
                     let isHot = (info.temperatureC ?? 0) >= 42.0
                     let isLowBattery = info.batteryLevel <= 20 && !info.isCharging
                     if isHot || isLowBattery {
                         self.didTriggerThermalGuard = true
-                        self.config.maxFPS = 30
-                        self.config.bitrateMbps = 4
-                        self.config.preset = .custom
                         let reason = isHot ? "Phone warm (\(String(format: "%.1f°C", info.temperatureC ?? 42)))" : "Battery low (\(info.batteryLevel)%)"
-                        self.appendLog(.warning, "\(reason) — Thermal/Battery Guard applied 30fps / 4 Mbps.")
-                        self.showFeedback("\(reason) · Switched to Eco 4M")
+                        self.appendLog(.warning, "\(reason) — consider lowering bitrate or plugging in.")
+                        self.showFeedback("\(reason)")
                     }
                 }
 
-                // Adaptive Hotspot Bitrate Guard
+                // Adaptive Hotspot Bitrate Guard (warn only — never overwrite saved bitrate)
                 if self.config.autoBitrateGuard, let ping {
                     if ping > 80 {
                         self.highLatencyStreak += 1
-                        if self.highLatencyStreak >= 3 && self.config.bitrateMbps > 4 {
+                        if self.highLatencyStreak >= 3 {
                             self.highLatencyStreak = 0
-                            self.config.bitrateMbps = 4
-                            self.config.preset = .custom
-                            self.appendLog(.warning, "High hotspot latency (\(ping)ms) — stepped down to 4 Mbps.")
-                            self.showFeedback("Hotspot slow (\(ping)ms) · 4 Mbps")
+                            self.appendLog(.warning, "High hotspot latency (\(ping)ms).")
+                            self.showFeedback("Hotspot slow (\(ping)ms)")
                         }
                     } else {
                         self.highLatencyStreak = 0

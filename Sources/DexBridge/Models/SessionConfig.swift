@@ -92,7 +92,7 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var cameraFacing: CameraFacing = .back
     var bitrateMbps: Int = 16
     var maxFPS: Int = 60
-    var codec: VideoCodec = .h264
+    var codec: VideoCodec = .h265
     var hidKeyboard: Bool = true
     var stayAwake: Bool = true
     var turnScreenOff: Bool = false
