@@ -1,0 +1,22 @@
+import Foundation
+import ServiceManagement
+
+enum LoginItemService {
+    @MainActor
+    static func setEnabled(_ enabled: Bool) throws {
+        if enabled {
+            if SMAppService.mainApp.status != .enabled {
+                try SMAppService.mainApp.register()
+            }
+        } else {
+            if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            }
+        }
+    }
+
+    @MainActor
+    static var isEnabled: Bool {
+        SMAppService.mainApp.status == .enabled
+    }
+}

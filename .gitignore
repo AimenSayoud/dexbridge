@@ -1,0 +1,21 @@
+# macOS / Swift
+.DS_Store
+.build/
+build/
+*.xcuserstate
+*.xcodeproj/xcuserdata/
+
+# Android / Gradle / Kotlin
+.gradle/
+.kotlin/
+local.properties
+companion-kmp/build/
+companion-kmp/*/build/
+companion-kmp/keystore/
+*.jks
+*.keystore
+*.apk
+*.aab
+captures/
+.idea/
+*.iml

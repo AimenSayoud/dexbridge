@@ -1,0 +1,315 @@
+import Foundation
+
+enum DisplayMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    case virtualDesktop = "Virtual Desktop"
+    case mirrorPhone = "Mirror Phone"
+    case dexDisplayID = "DeX Display ID"
+    case camera = "Phone Camera"
+
+    var id: String { rawValue }
+}
+
+enum CameraFacing: String, Codable, CaseIterable, Identifiable, Sendable {
+    case back = "back"
+    case front = "front"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .back: return "Rear Camera"
+        case .front: return "Front Camera"
+        }
+    }
+}
+
+enum AudioRoute: String, Codable, CaseIterable, Identifiable, Sendable {
+    case mac = "Mac"
+    case phone = "Phone"
+    case both = "Both"
+
+    var id: String { rawValue }
+}
+
+enum VideoCodec: String, Codable, CaseIterable, Identifiable, Sendable {
+    case h264 = "h264"
+    case h265 = "h265"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .h264: return "H.264 (Best for Intel)"
+        case .h265: return "H.265 (HEVC)"
+        }
+    }
+}
+
+enum ResolutionPreset: String, Codable, CaseIterable, Identifiable, Sendable {
+    case smooth1080p = "1080p Smooth"
+    case retinaCrisp = "Retina Crisp"
+    case lowBandwidth = "Hotspot Saver"
+    case custom = "Custom"
+
+    var id: String { rawValue }
+
+    var dimensions: (width: Int, height: Int, dpi: Int, bitrateMbps: Int, fps: Int)? {
+        switch self {
+        case .smooth1080p: return (1920, 1080, 160, 16, 60)
+        case .retinaCrisp: return (2560, 1600, 200, 18, 60)
+        case .lowBandwidth: return (1600, 900, 140, 6, 60)
+        case .custom: return nil
+        }
+    }
+}
+
+struct PinnedApp: Codable, Identifiable, Equatable, Sendable {
+    var id: String { packageName }
+    let name: String
+    let packageName: String
+
+    static let defaults: [PinnedApp] = [
+        PinnedApp(name: "Gallery", packageName: "com.sec.android.gallery3d"),
+        PinnedApp(name: "My Files", packageName: "com.sec.android.app.myfiles"),
+        PinnedApp(name: "Calendar", packageName: "com.samsung.android.calendar"),
+        PinnedApp(name: "Settings", packageName: "com.android.settings")
+    ]
+}
+
+struct PhoneTelemetry: Equatable, Sendable {
+    let batteryLevel: Int
+    let isCharging: Bool
+    let temperatureC: Double?
+}
+
+struct SessionConfig: Codable, Equatable, Sendable {
+    var preset: ResolutionPreset = .smooth1080p
+    var displayMode: DisplayMode = .virtualDesktop
+    var width: Int = 1920
+    var height: Int = 1080
+    var dpi: Int = 160
+    var dexDisplayID: Int = 2
+    var cameraFacing: CameraFacing = .back
+    var bitrateMbps: Int = 16
+    var maxFPS: Int = 60
+    var codec: VideoCodec = .h264
+    var hidKeyboard: Bool = true
+    var captureMouseUHID: Bool = false
+    var stayAwake: Bool = true
+    var turnScreenOff: Bool = false
+    var audioRoute: AudioRoute = .mac
+    var recordSession: Bool = false
+    var hideOnScreenKeyboard: Bool = true
+    var targetDisplayName: String = "Auto"
+    var fullscreenOnExternalDisplay: Bool = true
+
+    var autoReconnect: Bool = true
+    var autoConnectOnHotspot: Bool = false
+    var launchAtLogin: Bool = false
+    var mirrorNotifications: Bool = true
+    var autoCopyOTP: Bool = true
+    var autoThermalGuard: Bool = true
+    var autoBitrateGuard: Bool = true
+    var autoPauseMacMedia: Bool = true
+    var showDockedSidebar: Bool = true
+    var enableMCPServer: Bool = true
+    var enableWebDAVMount: Bool = true
+    var lastConnectedHotspotIP: String = ""
+
+    var manualIP: String = ""
+    var tailscaleIP: String = ""
+    var port: Int = 5555
+    var retryIntervalSeconds: Double = 1.5
+    var customScrcpyPath: String = ""
+    var customAdbPath: String = ""
+    var pinnedApps: [PinnedApp] = PinnedApp.defaults
+
+    mutating func applyPreset(_ newPreset: ResolutionPreset) {
+        preset = newPreset
+        guard let dims = newPreset.dimensions else { return }
+        width = dims.width
+        height = dims.height
+        dpi = dims.dpi
+        bitrateMbps = dims.bitrateMbps
+        maxFPS = dims.fps
+    }
+
+    func buildScrcpyArguments(
+        serial: String?,
+        startAppPackage: String? = nil,
+        windowTitleOverride: String? = nil,
+        recordFileURL: URL? = nil,
+        miniSidecar: Bool = false,
+        windowOrigin: (x: Int, y: Int)? = nil,
+        fullscreen: Bool = false
+    ) -> [String] {
+        var args: [String] = []
+        if let serial, !serial.isEmpty {
+            args.append(contentsOf: ["-s", serial])
+        }
+
+        if miniSidecar {
+            // Compact portrait floating sidecar for 13" MacBook corner
+            args.append("--new-display=720x1280/240")
+            args.append("--window-title=\(windowTitleOverride ?? "Mini Sidecar")")
+            args.append("--always-on-top")
+            args.append("--window-width=340")
+            args.append("--window-height=600")
+            if let windowOrigin {
+                args.append("--window-x=\(windowOrigin.x)")
+                args.append("--window-y=\(windowOrigin.y)")
+            }
+            if let startAppPackage, !startAppPackage.isEmpty {
+                args.append("--start-app=\(startAppPackage)")
+            }
+        } else if let startAppPackage, !startAppPackage.isEmpty, displayMode != .camera {
+            // Standalone app window sized cleanly for macOS tiling
+            args.append("--new-display=1280x820/160")
+            args.append("--window-title=\(windowTitleOverride ?? startAppPackage)")
+            args.append("--start-app=\(startAppPackage)")
+        } else {
+            switch displayMode {
+            case .virtualDesktop:
+                if dpi > 0 {
+                    args.append("--new-display=\(width)x\(height)/\(dpi)")
+                } else {
+                    args.append("--new-display=\(width)x\(height)")
+                }
+                args.append("--window-title=\(windowTitleOverride ?? "Samsung DeX (S22 Plus)")")
+            case .mirrorPhone:
+                args.append("--window-title=\(windowTitleOverride ?? "S22 Plus Mirror")")
+            case .dexDisplayID:
+                args.append("--display-id=\(dexDisplayID)")
+                args.append("--window-title=\(windowTitleOverride ?? "Samsung DeX")")
+            case .camera:
+                args.append(contentsOf: [
+                    "--video-source=camera",
+                    "--camera-facing=\(cameraFacing.rawValue)",
+                    "--camera-size=1920x1080",
+                    "--window-title=\(windowTitleOverride ?? "S22 Plus Camera")"
+                ])
+            }
+            if let windowOrigin {
+                args.append("--window-x=\(windowOrigin.x)")
+                args.append("--window-y=\(windowOrigin.y)")
+            }
+            if fullscreen {
+                args.append("--fullscreen")
+            }
+        }
+
+        if displayMode != .camera {
+            if hideOnScreenKeyboard {
+                args.append("--display-ime-policy=hide")
+            }
+            if hidKeyboard {
+                args.append("-K")
+            } else {
+                args.append(contentsOf: ["--keyboard=sdk", "--prefer-text"])
+            }
+            if captureMouseUHID {
+                args.append("-M")
+            }
+            if stayAwake {
+                args.append("--stay-awake")
+            }
+            if turnScreenOff {
+                args.append("--turn-screen-off")
+            }
+        }
+
+        switch audioRoute {
+        case .mac:
+            break
+        case .phone:
+            args.append("--no-audio")
+        case .both:
+            args.append(contentsOf: ["--audio-source=playback", "--audio-dup"])
+        }
+
+        if let recordFileURL {
+            args.append("--record=\(recordFileURL.path)")
+        }
+
+        args.append(contentsOf: [
+            "--video-codec=\(codec.rawValue)",
+            "-b\(bitrateMbps)M",
+            "--max-fps=\(maxFPS)"
+        ])
+        return args
+    }
+
+    func buildMicStreamArguments(serial: String?) -> [String] {
+        var args: [String] = []
+        if let serial, !serial.isEmpty {
+            args.append(contentsOf: ["-s", serial])
+        }
+        args.append(contentsOf: [
+            "--audio-source=mic",
+            "--no-video",
+            "--no-window"
+        ])
+        return args
+    }
+
+    func buildVoiceMemoArguments(serial: String?, outputURL: URL) -> [String] {
+        var args: [String] = []
+        if let serial, !serial.isEmpty {
+            args.append(contentsOf: ["-s", serial])
+        }
+        args.append(contentsOf: [
+            "--audio-source=mic",
+            "--no-video",
+            "--no-window",
+            "--no-audio-playback",
+            "--record=\(outputURL.path)"
+        ])
+        return args
+    }
+
+    func previewCommand(scrcpyBinary: String, serial: String?) -> String {
+        let parts = [scrcpyBinary] + buildScrcpyArguments(serial: serial)
+        return parts.joined(separator: " ")
+    }
+}
+
+struct ADBDevice: Identifiable, Equatable, Sendable {
+    let serial: String
+    let state: String
+    let model: String?
+
+    var id: String { serial }
+    var isReady: Bool { state == "device" }
+    var isWireless: Bool { serial.contains(":") }
+}
+
+struct LogEntry: Identifiable, Equatable, Sendable {
+    enum Level: String, Sendable {
+        case info = "INFO"
+        case success = "OK"
+        case warning = "WARN"
+        case error = "ERR"
+    }
+
+    let id = UUID()
+    let timestamp: Date
+    let level: Level
+    let message: String
+}
+
+enum BridgeStatus: Equatable, Sendable {
+    case idle
+    case waitingForPhone(attempt: Int, targetIP: String)
+    case launchingScrcpy(serial: String)
+    case running(serial: String)
+    case error(String)
+
+    var isBusy: Bool {
+        switch self {
+        case .waitingForPhone, .launchingScrcpy, .running:
+            return true
+        case .idle, .error:
+            return false
+        }
+    }
+}

@@ -1,0 +1,216 @@
+package com.aymen.dexbridge.android.service
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.aymen.dexbridge.android.DexBridgeCompanionApp
+import com.aymen.dexbridge.android.share.BinaryTransferClient
+import com.aymen.dexbridge.android.telemetry.DeviceTelemetryReader
+import com.aymen.dexbridge.android.ui.MainActivity
+import com.aymen.dexbridge.shared.domain.ConnectionState
+import com.aymen.dexbridge.shared.protocol.BridgeMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+class BridgeForegroundService : Service() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var telemetryJob: Job? = null
+    private var incomingJob: Job? = null
+    private var stateJob: Job? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val app = application as DexBridgeCompanionApp
+        val host = intent?.getStringExtra(EXTRA_HOST)
+        val port = intent?.getIntExtra(EXTRA_PORT, BridgeMessage.DEFAULT_PORT) ?: BridgeMessage.DEFAULT_PORT
+        val token = intent?.getStringExtra(EXTRA_TOKEN)
+
+        startForeground(NOTIFICATION_ID, buildNotification("Connecting to Mac..."))
+
+        if (!host.isNullOrBlank()) {
+            if (!token.isNullOrBlank()) {
+                app.bridgeClient.setPairingToken(token)
+            }
+            app.bridgeClient.connect(host, port)
+        }
+
+        startTelemetryLoop(app)
+        startIncomingListener(app)
+        observeConnectionState(app)
+        return START_STICKY
+    }
+
+    private fun observeConnectionState(app: DexBridgeCompanionApp) {
+        stateJob?.cancel()
+        val nm = getSystemService(NotificationManager::class.java)
+        stateJob = serviceScope.launch {
+            app.bridgeClient.connectionState.collect { state ->
+                val text = when (state) {
+                    is ConnectionState.Connected -> "Connected to Mac (${state.host})"
+                    is ConnectionState.Connecting -> "Connecting to ${state.host}..."
+                    ConnectionState.Discovering -> "Searching for Mac..."
+                    is ConnectionState.Error -> "Retrying (${state.message})..."
+                    ConnectionState.Disconnected -> "Disconnected"
+                }
+                nm.notify(NOTIFICATION_ID, buildNotification(text))
+            }
+        }
+    }
+
+    private fun startIncomingListener(app: DexBridgeCompanionApp) {
+        incomingJob?.cancel()
+        incomingJob = serviceScope.launch(Dispatchers.Main) {
+            app.bridgeClient.incomingMessages.collect { msg ->
+                when (msg) {
+                    is BridgeMessage.SharePayload -> {
+                        if (msg.kind == BridgeMessage.SharePayload.Kind.CLIPBOARD ||
+                            msg.kind == BridgeMessage.SharePayload.Kind.TEXT
+                        ) {
+                            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("DexBridge", msg.content))
+                        }
+                    }
+                    is BridgeMessage.NowPlaying -> {
+                        latestNowPlaying = if (msg.isPlaying) msg else null
+                    }
+                    is BridgeMessage.FileOffer -> {
+                        handleFileOffer(app, msg)
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun handleFileOffer(app: DexBridgeCompanionApp, offer: BridgeMessage.FileOffer) {
+        serviceScope.launch(Dispatchers.IO) {
+            val prefs = getSharedPreferences("dexbridge_pairing", Context.MODE_PRIVATE)
+            val state = app.bridgeClient.connectionState.value
+            val host = (state as? ConnectionState.Connected)?.host ?: prefs.getString("host", null)
+            val token = prefs.getString("token", null)
+            if (host.isNullOrBlank() || token.isNullOrBlank()) return@launch
+
+            val savedPath = BinaryTransferClient.pullOfferedFile(
+                context = applicationContext,
+                host = host,
+                token = token,
+                offerId = offer.offerId,
+                fileName = offer.name,
+                mimeType = offer.mimeType
+            )
+            if (savedPath != null) {
+                val receipt = BridgeMessage.FileReceived(
+                    name = offer.name,
+                    remotePath = savedPath,
+                    isDirectory = false,
+                    timestampMs = System.currentTimeMillis()
+                )
+                _pulledFiles.emit(receipt)
+                val nm = getSystemService(NotificationManager::class.java)
+                val openIntent = Intent(this@BridgeForegroundService, MainActivity::class.java)
+                val pending = PendingIntent.getActivity(
+                    this@BridgeForegroundService,
+                    offer.offerId.hashCode(),
+                    openIntent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                val notif = NotificationCompat.Builder(this@BridgeForegroundService, DexBridgeCompanionApp.CHANNEL_ID)
+                    .setContentTitle("Received from Mac")
+                    .setContentText("${offer.name} → Download/DexBridge")
+                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                    .setContentIntent(pending)
+                    .setAutoCancel(true)
+                    .build()
+                nm.notify(2000 + (offer.offerId.hashCode() and 0x7FFF), notif)
+            }
+        }
+    }
+
+    private fun startTelemetryLoop(app: DexBridgeCompanionApp) {
+        telemetryJob?.cancel()
+        val reader = DeviceTelemetryReader(applicationContext)
+        telemetryJob = serviceScope.launch {
+            while (isActive) {
+                if (app.bridgeClient.connectionState.value is ConnectionState.Connected) {
+                    app.bridgeClient.send(reader.read())
+                }
+                delay(15_000L)
+            }
+        }
+    }
+
+    private fun buildNotification(text: String): Notification {
+        val openIntent = Intent(this, MainActivity::class.java)
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            openIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        return NotificationCompat.Builder(this, DexBridgeCompanionApp.CHANNEL_ID)
+            .setContentTitle("DexBridge Companion")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .build()
+    }
+
+    override fun onDestroy() {
+        telemetryJob?.cancel()
+        incomingJob?.cancel()
+        stateJob?.cancel()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val NOTIFICATION_ID = 1001
+        private const val EXTRA_HOST = "extra_host"
+        private const val EXTRA_PORT = "extra_port"
+        private const val EXTRA_TOKEN = "extra_token"
+        @Volatile
+        var latestNowPlaying: BridgeMessage.NowPlaying? = null
+
+        private val _pulledFiles = MutableSharedFlow<BridgeMessage.FileReceived>(extraBufferCapacity = 16)
+        val pulledFiles = _pulledFiles.asSharedFlow()
+
+        fun start(
+            context: Context,
+            host: String,
+            port: Int = BridgeMessage.DEFAULT_PORT,
+            token: String? = null
+        ) {
+            val intent = Intent(context, BridgeForegroundService::class.java).apply {
+                putExtra(EXTRA_HOST, host)
+                putExtra(EXTRA_PORT, port)
+                if (!token.isNullOrBlank()) {
+                    putExtra(EXTRA_TOKEN, token)
+                }
+            }
+            context.startForegroundService(intent)
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, BridgeForegroundService::class.java))
+        }
+    }
+}
