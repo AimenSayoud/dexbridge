@@ -5,25 +5,27 @@ struct DeXSidebarView: View {
     @Bindable var viewModel: BridgeViewModel
     let mode: SidebarDisplayMode
     let onSetMode: (SidebarDisplayMode) -> Void
-    @State private var isHoveringOrb = false
+    @State private var isHoveringPill = false
 
     var body: some View {
         Group {
             switch mode {
             case .floatingOrb:
-                floatingOrb
+                floatingPill
             case .collapsedRail:
                 collapsedRail
-                    .background(DexTheme.canvas.opacity(0.95), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(DexTheme.canvas.opacity(0.84), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .stroke(DexTheme.border, lineWidth: 1)
                     )
             case .expandedDrawer:
                 expandedDrawer
-                    .background(DexTheme.canvas.opacity(0.95), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(DexTheme.canvas.opacity(0.88), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .stroke(DexTheme.border, lineWidth: 1)
                     )
             }
@@ -31,147 +33,219 @@ struct DeXSidebarView: View {
         .preferredColorScheme(.dark)
     }
 
-    private var floatingOrb: some View {
-        ZStack {
+    /// Sleek frosted-glass pill for fullscreen DeX — dims subtly when idle so it stays
+    /// unobtrusive, brightens on hover, and expands cleanly on tap.
+    private var floatingPill: some View {
+        HStack(spacing: 6) {
             Circle()
-                .fill(DexTheme.canvas.opacity(isHoveringOrb ? 0.88 : 0.48))
-                .overlay(
-                    Circle()
-                        .stroke(DexTheme.cyan.opacity(isHoveringOrb ? 0.85 : 0.45), lineWidth: 1.5)
-                )
-            Button {
-                onSetMode(.collapsedRail)
-            } label: {
-                Image(systemName: "sidebar.left")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white.opacity(isHoveringOrb ? 1.0 : 0.82))
-                    .frame(width: 28, height: 28)
-            }
-            .buttonStyle(.plain)
-            .help("Click to expand DeX Sidebar · Drag ring to move")
-        }
-        .frame(width: 46, height: 46)
-        .onHover { hovering in
-            isHoveringOrb = hovering
-        }
-    }
-
-    private var collapsedRail: some View {
-        VStack(spacing: 9) {
-            Button { onSetMode(.expandedDrawer) } label: {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(DexTheme.primaryGradient)
-                        .frame(width: 32, height: 28)
-                    Image(systemName: "sidebar.left")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-            }
-            .buttonStyle(.plain)
-            .help("Expand DeX Controls")
-
-            Button { onSetMode(.floatingOrb) } label: {
-                Image(systemName: "arrow.down.right.and.arrow.up.left")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(DexTheme.cyan.opacity(0.85))
-                    .frame(width: 28, height: 18)
-            }
-            .buttonStyle(.plain)
-            .help("Shrink to Floating Transparent Icon")
+                .fill(statusDotColor)
+                .frame(width: 7, height: 7)
+                .shadow(color: statusDotColor.opacity(0.8), radius: 3)
 
             if let telemetry = viewModel.telemetry {
                 Text("\(telemetry.batteryLevel)%")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(telemetry.batteryLevel <= 20 && !telemetry.isCharging ? DexTheme.amber : DexTheme.emerald)
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.92))
+            } else {
+                Text("DeX")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+
+            Button {
+                onSetMode(.collapsedRail)
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(DexTheme.primaryGradient, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Open DeX Sidebar · Drag pill to reposition")
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .frame(width: 92, height: 34)
+        .background(.ultraThinMaterial, in: Capsule())
+        .background(DexTheme.canvas.opacity(isHoveringPill ? 0.88 : 0.56), in: Capsule())
+        .overlay(
+            Capsule()
+                .stroke(
+                    LinearGradient(
+                        colors: [
+                            DexTheme.cyan.opacity(isHoveringPill ? 0.9 : 0.48),
+                            DexTheme.sapphire.opacity(isHoveringPill ? 0.85 : 0.35)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.2
+                )
+        )
+        .opacity(isHoveringPill ? 1.0 : 0.72)
+        .scaleEffect(isHoveringPill ? 1.03 : 1.0)
+        .animation(.easeOut(duration: 0.15), value: isHoveringPill)
+        .onHover { hovering in
+            isHoveringPill = hovering
+        }
+    }
+
+    private var statusDotColor: Color {
+        if let telemetry = viewModel.telemetry, telemetry.batteryLevel <= 20 && !telemetry.isCharging {
+            return DexTheme.amber
+        }
+        return DexTheme.emerald
+    }
+
+    private var collapsedRail: some View {
+        VStack(spacing: 8) {
+            // Header controls: Expand + Shrink to Pill
+            VStack(spacing: 6) {
+                Button { onSetMode(.expandedDrawer) } label: {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(DexTheme.primaryGradient)
+                            .frame(width: 36, height: 28)
+                        Image(systemName: "sidebar.left")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .buttonStyle(.plain)
+                .help("Expand Full DeX Controls")
+
+                Button { onSetMode(.floatingOrb) } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.down.right.and.arrow.up.left")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    .foregroundStyle(DexTheme.cyan)
+                    .frame(width: 36, height: 18)
+                    .background(DexTheme.surfaceElevated.opacity(0.65), in: Capsule())
+                    .overlay(Capsule().stroke(DexTheme.borderSubtle, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help("Shrink to Floating Pill")
+            }
+
+            if let telemetry = viewModel.telemetry {
+                Text("\(telemetry.batteryLevel)%")
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(statusDotColor)
             } else {
                 Circle()
                     .fill(DexTheme.emerald)
                     .frame(width: 7, height: 7)
             }
 
-            Divider().overlay(DexTheme.border).frame(width: 24)
+            Divider().overlay(DexTheme.border).frame(width: 28)
 
-            railIcon("camera.viewfinder", help: "Snap DeX Screenshot (⌘⇧S)") {
-                Task { await viewModel.captureInstantScreenshot() }
-            }
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 7) {
+                    railIcon("camera.viewfinder", help: "Snap DeX Screenshot (⌘⇧S)") {
+                        Task { await viewModel.captureInstantScreenshot() }
+                    }
 
-            railIcon("folder.fill", help: "Phone Files Browser") {
-                NSApp.activate(ignoringOtherApps: true)
-                openWindow(id: "phone-files")
-            }
+                    railIcon("folder.fill", help: "Phone Files Browser") {
+                        NSApp.activate(ignoringOtherApps: true)
+                        openWindow(id: "phone-files")
+                    }
 
-            railIcon("square.and.arrow.up", help: "Send File or APK to S22 Plus") {
-                viewModel.pickAndSendFiles()
-            }
+                    railIcon("square.and.arrow.up", help: "Send File or APK to S22 Plus") {
+                        viewModel.pickAndSendFiles()
+                    }
 
-            railIcon(audioIcon, help: "Audio: \(viewModel.config.audioRoute.rawValue) (Click to cycle)") {
-                let next: AudioRoute = switch viewModel.config.audioRoute {
-                case .mac: .phone
-                case .phone: .both
-                case .both: .mac
+                    Divider().overlay(DexTheme.border).frame(width: 24).padding(.vertical, 2)
+
+                    railIcon(audioIcon, help: "Audio: \(viewModel.config.audioRoute.rawValue) (Click to cycle)") {
+                        let next: AudioRoute = switch viewModel.config.audioRoute {
+                        case .mac: .phone
+                        case .phone: .both
+                        case .both: .mac
+                        }
+                        viewModel.setAudioRoute(next)
+                    }
+
+                    railIcon(
+                        viewModel.isMacAudioToPhoneActive ? "hifispeaker.2.fill" : "hifispeaker.2",
+                        tint: viewModel.isMacAudioToPhoneActive ? DexTheme.emerald : .white.opacity(0.88),
+                        isActive: viewModel.isMacAudioToPhoneActive,
+                        help: "Mac Audio → Phone (Wi-Fi)"
+                    ) {
+                        viewModel.toggleMacAudioToPhone()
+                    }
+
+                    railIcon(
+                        viewModel.isPhoneMicActive ? "mic.fill" : "mic",
+                        isActive: viewModel.isPhoneMicActive,
+                        help: viewModel.isPhoneMicActive ? "Phone Mic Active (Click to switch to Mac)" : "Use Phone Mic"
+                    ) {
+                        viewModel.togglePhoneMic()
+                    }
+
+                    railIcon(
+                        viewModel.isPrivacyShieldOn ? "eye.slash.fill" : "eye",
+                        tint: viewModel.isPrivacyShieldOn ? DexTheme.amber : .white.opacity(0.88),
+                        isActive: viewModel.isPrivacyShieldOn,
+                        help: "Privacy Shield (⌘⇧P)"
+                    ) {
+                        viewModel.togglePrivacyShield()
+                    }
+
+                    railIcon("playpause.fill", help: "Media Play / Pause") {
+                        Task { await viewModel.sendMediaKey("KEYCODE_MEDIA_PLAY_PAUSE") }
+                    }
+
+                    Divider().overlay(DexTheme.border).frame(width: 24).padding(.vertical, 2)
+
+                    railIcon("rectangle.lefthalf.filled", help: "Snap Android Window Left ½") {
+                        viewModel.snapAndroidWindow(.left)
+                    }
+
+                    railIcon("rectangle.righthalf.filled", help: "Snap Android Window Right ½") {
+                        viewModel.snapAndroidWindow(.right)
+                    }
+
+                    railIcon("arrow.up.left.and.arrow.down.right", help: "Maximize Android Window") {
+                        viewModel.snapAndroidWindow(.maximize)
+                    }
+
+                    railIcon("iphone.and.arrow.forward", help: "Pull Phone App to DeX") {
+                        viewModel.pullPhoneAppToDex()
+                    }
                 }
-                viewModel.setAudioRoute(next)
+                .padding(.vertical, 2)
             }
 
-            railIcon(
-                viewModel.isPhoneMicActive ? "mic.fill" : "mic",
-                isActive: viewModel.isPhoneMicActive,
-                help: viewModel.isPhoneMicActive ? "Phone Mic Active (Click to switch to Mac)" : "Use Phone Mic"
-            ) {
-                viewModel.togglePhoneMic()
-            }
-
-            railIcon(
-                viewModel.isPrivacyShieldOn ? "eye.slash.fill" : "eye",
-                tint: viewModel.isPrivacyShieldOn ? DexTheme.amber : .white.opacity(0.88),
-                isActive: viewModel.isPrivacyShieldOn,
-                help: "Privacy Shield (⌘⇧P)"
-            ) {
-                viewModel.togglePrivacyShield()
-            }
-
-            railIcon("playpause.fill", help: "Media Play / Pause") {
-                Task { await viewModel.sendMediaKey("KEYCODE_MEDIA_PLAY_PAUSE") }
-            }
-
-            Divider().overlay(DexTheme.border).frame(width: 24)
-
-            railIcon("rectangle.lefthalf.filled", help: "Snap Android Window Left ½") {
-                viewModel.snapAndroidWindow(.left)
-            }
-
-            railIcon("rectangle.righthalf.filled", help: "Snap Android Window Right ½") {
-                viewModel.snapAndroidWindow(.right)
-            }
-
-            railIcon("arrow.up.left.and.arrow.down.right", help: "Maximize Android Window") {
-                viewModel.snapAndroidWindow(.maximize)
-            }
-
-            railIcon("iphone.and.arrow.forward", help: "Pull Phone App to DeX") {
-                viewModel.pullPhoneAppToDex()
-            }
-
-            Spacer(minLength: 4)
-
-            Divider().overlay(DexTheme.border).frame(width: 24)
+            Divider().overlay(DexTheme.border).frame(width: 28)
 
             railIcon("stop.fill", tint: DexTheme.coral, help: "Stop DeX Session") {
                 viewModel.stopSession()
             }
         }
         .padding(.vertical, 10)
-        .frame(width: 54)
+        .frame(width: 58)
     }
 
     private var expandedDrawer: some View {
         VStack(spacing: 0) {
-            HStack {
-                Label("DeX Sidebar", systemImage: "sidebar.left")
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(statusDotColor)
+                    .frame(width: 7, height: 7)
+                Label("DeX Control Center", systemImage: "sidebar.left")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(DexTheme.cyan)
                 Spacer()
+                Button { onSetMode(.floatingOrb) } label: {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(DexTheme.cyan.opacity(0.9))
+                }
+                .buttonStyle(.borderless)
+                .help("Shrink to Floating Pill")
+
                 Button { onSetMode(.collapsedRail) } label: {
                     Image(systemName: "chevron.left")
                         .font(.caption.weight(.bold))
@@ -182,7 +256,9 @@ struct DeXSidebarView: View {
             }
             .padding(.horizontal, 14)
             .padding(.top, 10)
-            .padding(.bottom, 4)
+            .padding(.bottom, 6)
+
+            Divider().overlay(DexTheme.borderSubtle)
 
             ScrollView {
                 PopoverView(viewModel: viewModel)
@@ -210,14 +286,14 @@ struct DeXSidebarView: View {
             Image(systemName: systemName)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(isActive ? DexTheme.cyan : tint)
-                .frame(width: 34, height: 30)
+                .frame(width: 36, height: 30)
                 .background(
-                    isActive ? DexTheme.cyan.opacity(0.18) : DexTheme.surfaceElevated.opacity(0.7),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    isActive ? DexTheme.cyan.opacity(0.20) : DexTheme.surfaceElevated.opacity(0.72),
+                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(isActive ? DexTheme.cyan.opacity(0.55) : DexTheme.borderSubtle, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(isActive ? DexTheme.cyan.opacity(0.6) : DexTheme.borderSubtle, lineWidth: 1)
                 )
         }
         .buttonStyle(.plain)

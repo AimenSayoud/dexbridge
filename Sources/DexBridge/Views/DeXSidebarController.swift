@@ -15,6 +15,7 @@ final class DeXSidebarController {
     private var mode: SidebarDisplayMode = .collapsedRail
     private var customOrbOrigin: NSPoint?
     private var lastDexFrame: NSRect?
+    private var lastIsFullscreen = false
 
     func attach(to viewModel: BridgeViewModel) {
         self.viewModel = viewModel
@@ -36,7 +37,8 @@ final class DeXSidebarController {
 
         ensurePanel()
         lastDexFrame = dexWindow.cocoaFrame
-        positionPanel(relativeTo: dexWindow.cocoaFrame, animated: false)
+        lastIsFullscreen = dexWindow.isFullscreen
+        positionPanel(relativeTo: dexWindow.cocoaFrame, isFullscreen: dexWindow.isFullscreen, animated: false)
         if panel?.isVisible == false {
             panel?.orderFrontRegardless()
         }
@@ -52,6 +54,7 @@ final class DeXSidebarController {
         panel = nil
         hostingView = nil
         lastDexFrame = nil
+        customOrbOrigin = nil
         mode = .collapsedRail
     }
 
@@ -62,7 +65,7 @@ final class DeXSidebarController {
         let hosting = NSHostingView(rootView: root)
 
         let p = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 52, height: 420),
+            contentRect: NSRect(x: 0, y: 0, width: 58, height: 480),
             styleMask: [.nonactivatingPanel, .borderless],
             backing: .buffered,
             defer: false
@@ -89,7 +92,7 @@ final class DeXSidebarController {
         guard let viewModel, let hostingView else { return }
         hostingView.rootView = makeRootView(viewModel: viewModel)
         if let dexFrame = lastDexFrame {
-            positionPanel(relativeTo: dexFrame, animated: true)
+            positionPanel(relativeTo: dexFrame, isFullscreen: lastIsFullscreen, animated: true)
         }
     }
 
@@ -103,22 +106,30 @@ final class DeXSidebarController {
         )
     }
 
-    private func positionPanel(relativeTo dexFrame: NSRect, animated: Bool) {
+    private func positionPanel(relativeTo dexFrame: NSRect, isFullscreen: Bool, animated: Bool) {
         guard let panel else { return }
 
+        let screen = NSScreen.screens.first(where: { $0.frame.intersects(dexFrame) }) ?? NSScreen.main ?? NSScreen.screens.first
+        let bounds = isFullscreen
+            ? (screen?.frame ?? NSRect(x: 0, y: 0, width: 1280, height: 800))
+            : (screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800))
+
         if mode == .floatingOrb {
-            let orbSize: CGFloat = 46
-            let screen = NSScreen.screens.first(where: { $0.frame.intersects(dexFrame) }) ?? NSScreen.main ?? NSScreen.screens.first
-            let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-            let origin = customOrbOrigin ?? NSPoint(
-                x: max(visible.minX + 14, dexFrame.minX + 14),
-                y: min(max(dexFrame.midY - orbSize / 2, visible.minY + 14), visible.maxY - orbSize - 14)
+            let pillSize = NSSize(width: 92, height: 34)
+            let defaultOrigin = NSPoint(
+                x: max(bounds.minX + 10, dexFrame.minX + 10),
+                y: min(max(dexFrame.midY - pillSize.height / 2, bounds.minY + 14), bounds.maxY - pillSize.height - 14)
+            )
+            let rawOrigin = customOrbOrigin ?? defaultOrigin
+            let clampedOrigin = NSPoint(
+                x: min(max(rawOrigin.x, bounds.minX + 6), bounds.maxX - pillSize.width - 6),
+                y: min(max(rawOrigin.y, bounds.minY + 6), bounds.maxY - pillSize.height - 6)
             )
             if customOrbOrigin == nil || animated {
-                let target = NSRect(origin: origin, size: NSSize(width: orbSize, height: orbSize))
+                let target = NSRect(origin: clampedOrigin, size: pillSize)
                 if animated {
                     NSAnimationContext.runAnimationGroup { ctx in
-                        ctx.duration = 0.16
+                        ctx.duration = 0.18
                         panel.animator().setFrame(target, display: true)
                     }
                 } else {
@@ -128,23 +139,16 @@ final class DeXSidebarController {
             return
         }
 
-        let width: CGFloat = (mode == .expandedDrawer) ? 400 : 52
-        let maxPanelHeight: CGFloat = (mode == .expandedDrawer) ? min(640, max(440, dexFrame.height - 16)) : min(460, max(380, dexFrame.height - 24))
+        let width: CGFloat = (mode == .expandedDrawer) ? 404 : 58
+        let idealHeight: CGFloat = (mode == .expandedDrawer) ? 640 : 516
+        let maxPanelHeight: CGFloat = min(idealHeight, max(360, dexFrame.height - 20))
 
-        let screen = NSScreen.screens.first(where: { $0.frame.intersects(dexFrame) }) ?? NSScreen.main ?? NSScreen.screens.first
-        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-
-        // Dock outside DeX's left edge if room exists; otherwise float neatly inside the left edge
+        // Dock outside DeX's left edge if room exists; otherwise float neatly inside the left edge.
         let outsideX = dexFrame.minX - width - 8
-        let x: CGFloat
-        if outsideX >= visible.minX {
-            x = outsideX
-        } else {
-            x = max(visible.minX + 8, dexFrame.minX + 8)
-        }
+        let x = (outsideX >= bounds.minX) ? outsideX : max(bounds.minX + 8, dexFrame.minX + 8)
 
         let centeredY = dexFrame.midY - (maxPanelHeight / 2)
-        let clampedY = min(max(centeredY, visible.minY + 8), visible.maxY - maxPanelHeight - 8)
+        let clampedY = min(max(centeredY, bounds.minY + 8), bounds.maxY - maxPanelHeight - 8)
         let targetFrame = NSRect(x: x, y: clampedY, width: width, height: maxPanelHeight)
 
         if animated {

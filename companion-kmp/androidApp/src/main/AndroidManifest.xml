@@ -77,7 +77,8 @@
         <service
             android:name=".service.DexTileService"
             android:exported="true"
-            android:icon="@android:drawable/ic_menu_share"
+            android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
             android:label="@string/tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
