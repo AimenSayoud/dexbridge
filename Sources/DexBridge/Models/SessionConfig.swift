@@ -246,6 +246,8 @@ struct SessionConfig: Codable, Equatable, Sendable {
         }
 
         if displayMode != .camera {
+            // Keep Left Cmd / Left Option free for macOS & DeX; use Right Option for scrcpy shortcuts.
+            args.append("--shortcut-mod=ralt")
             if hideOnScreenKeyboard {
                 args.append("--display-ime-policy=hide")
             }
