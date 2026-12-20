@@ -10,10 +10,10 @@ final class WebDAVServerService: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.aymen.dexbridge.webdav")
     private var listener: NWListener?
     private let adbService = ADBService()
-    private let contextProvider: @Sendable () -> (adb: String?, serial: String?)
+    private let contextProvider: @Sendable () async -> (adb: String?, serial: String?)
     let password: String
 
-    init(contextProvider: @escaping @Sendable () -> (adb: String?, serial: String?)) {
+    init(contextProvider: @escaping @Sendable () async -> (adb: String?, serial: String?)) {
         self.contextProvider = contextProvider
         if let saved = UserDefaults.standard.string(forKey: Self.passwordDefaultsKey), !saved.isEmpty {
             self.password = saved
@@ -145,7 +145,7 @@ final class WebDAVServerService: @unchecked Sendable {
             return
         }
 
-        let ctx = contextProvider()
+        let ctx = await contextProvider()
         guard let adb = ctx.adb, let serial = ctx.serial else {
             sendResponse(connection, status: "503 Service Unavailable", headers: [:], body: Data("Phone not connected".utf8))
             return

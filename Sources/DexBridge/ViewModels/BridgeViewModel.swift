@@ -1753,10 +1753,10 @@ final class BridgeViewModel {
     }
 
     private func startWebDAVServer() {
-        let adb = resolvedAdbPath
         let server = WebDAVServerService { [weak self] in
-            let serial = MainActor.assumeIsolated { self?.activeSerial }
-            return (adb, serial)
+            await MainActor.run {
+                (self?.resolvedAdbPath, self?.activeSerial)
+            }
         }
         server.start()
         webdavServer = server
