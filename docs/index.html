@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DexBridge — Samsung DeX &amp; Android Continuity for macOS</title>
+  <meta name="description" content="Turn your Mac and Android phone into one seamless workspace: wireless One UI 8 DeX, cable-free file sharing, live Mac-to-Phone audio, mirrored 2FA notifications, and a pocket trackpad." />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+
+  <header class="nav-wrap">
+    <nav class="nav container">
+      <a href="#top" class="brand">
+        <img src="assets/icon.png" alt="DexBridge Icon" class="brand-icon" />
+        <span>DexBridge</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#modes">Modes</a>
+        <a href="#quickstart">Quick Start</a>
+        <a href="#architecture">Architecture</a>
+      </div>
+      <a href="#quickstart" class="btn btn-sm btn-primary">Get Started</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero container">
+      <div class="pill-row">
+        <span class="badge">macOS 15+</span>
+        <span class="badge">One UI 8 / Android 16 DeX</span>
+        <span class="badge">Swift 6 + Kotlin Multiplatform</span>
+      </div>
+      <h1>
+        Samsung DeX on macOS.<br />
+        <span class="gradient-text">Plus Continuity for Android.</span>
+      </h1>
+      <p class="hero-sub">
+        Samsung discontinued DeX for PC, and macOS never got Continuity for Android.
+        <strong>DexBridge</strong> unites both devices natively — wireless 60&nbsp;FPS DeX,
+        cable-free file drops, live Mac-to-Phone audio, mirrored 2FA notifications, and a pocket trackpad.
+      </p>
+      <div class="hero-actions">
+        <a href="#quickstart" class="btn btn-primary">Build &amp; Run in 3 Steps</a>
+        <a href="#features" class="btn btn-ghost">Explore Features</a>
+      </div>
+      <div class="hero-frame">
+        <img src="assets/cover.png" alt="DexBridge macOS and Samsung Galaxy S22+ showcase" />
+      </div>
+    </section>
+
+    <section id="modes" class="section container">
+      <div class="section-head">
+        <h2>Works With or Without a Cable</h2>
+        <p>Switch modes to see what runs over full DeX/ADB vs. pure Wi-Fi Companion (no USB, no ADB, no DeX needed).</p>
+        <div class="mode-toggle" role="tablist" aria-label="Connection Mode">
+          <button class="mode-btn active" data-mode="all" role="tab" aria-selected="true">Full Suite</button>
+          <button class="mode-btn" data-mode="noadb" role="tab" aria-selected="false">No USB / No ADB</button>
+          <button class="mode-btn" data-mode="dex" role="tab" aria-selected="false">DeX / ADB Mode</button>
+        </div>
+      </div>
+
+      <div id="features" class="grid">
+        <article class="card" data-tag="dex">
+          <div class="card-top">
+            <span class="icon-chip">🖥️</span>
+            <span class="tag tag-dex">DeX / ADB</span>
+          </div>
+          <h3>One UI 8 DeX on Mac</h3>
+          <p>
+            Smooth <code>H.265</code> 60&nbsp;FPS virtual display with <code>--flex-display</code> live window resizing,
+            adaptive Wi-Fi bitrate, and smart USB recovery if your phone restarts overnight.
+          </p>
+        </article>
+
+        <article class="card" data-tag="dex">
+          <div class="card-top">
+            <span class="icon-chip">🪟</span>
+            <span class="tag tag-dex">DeX / ADB</span>
+          </div>
+          <h3>Floating Sidebar &amp; App Switcher</h3>
+          <p>
+            Frosted-glass dock that shrinks to a draggable fullscreen pill. Snap Left&nbsp;½ / Right&nbsp;½ / Full,
+            zoom apps (🔍+/🔍-), switch live running DeX apps, or hide all with Privacy Shield (<code>⌘⇧P</code>).
+          </p>
+        </article>
+
+        <article class="card" data-tag="noadb">
+          <div class="card-top">
+            <span class="icon-chip">📁</span>
+            <span class="tag tag-noadb">No ADB Needed</span>
+          </div>
+          <h3>Two-Way Wi-Fi File Drop</h3>
+          <p>
+            Drop files or zipped folders from Mac straight to <code>Download/DexBridge</code> on your phone,
+            or share from <strong>Samsung My Files</strong> &amp; Gallery straight to <code>~/Downloads</code>.
+          </p>
+        </article>
+
+        <article class="card" data-tag="noadb">
+          <div class="card-top">
+            <span class="icon-chip">🔊</span>
+            <span class="tag tag-noadb">No ADB Needed</span>
+          </div>
+          <h3>Mac Audio → Phone (Wi-Fi)</h3>
+          <p>
+            Stream Mac system audio via <code>ScreenCaptureKit</code> directly to your phone's speakers or headphones
+            over raw TCP with continuous ±0.2% clock-drift correction — no BlackHole required.
+          </p>
+        </article>
+
+        <article class="card" data-tag="noadb">
+          <div class="card-top">
+            <span class="icon-chip">🔔</span>
+            <span class="tag tag-noadb">No ADB Needed</span>
+          </div>
+          <h3>Notifications, 2FA &amp; Clipboard</h3>
+          <p>
+            Reply to phone messages from native macOS banners, auto-copy incoming 2FA OTP codes to your clipboard,
+            and sync clipboard snippets in both directions.
+          </p>
+        </article>
+
+        <article class="card" data-tag="noadb">
+          <div class="card-top">
+            <span class="icon-chip">🖱️</span>
+            <span class="tag tag-noadb">No ADB Needed</span>
+          </div>
+          <h3>Trackpad, Macros &amp; Telemetry</h3>
+          <p>
+            Control your Mac from the couch with multi-touch gestures, macOS shortcuts, fingerprint-locked macros,
+            and live CPU/RAM/battery telemetry across both devices.
+          </p>
+        </article>
+
+        <article class="card" data-tag="dex">
+          <div class="card-top">
+            <span class="icon-chip">📂</span>
+            <span class="tag tag-dex">DeX / ADB</span>
+          </div>
+          <h3>One-Click Finder WebDAV Mount</h3>
+          <p>
+            Mount your phone's internal storage right inside macOS Finder with per-session Basic authentication
+            and path-traversal protection.
+          </p>
+        </article>
+
+        <article class="card" data-tag="dex">
+          <div class="card-top">
+            <span class="icon-chip">🤖</span>
+            <span class="tag tag-dex">Local MCP</span>
+          </div>
+          <h3>AI Agent MCP Server</h3>
+          <p>
+            Bearer-authenticated JSON-RPC endpoint on <code>127.0.0.1:47894</code> letting local AI assistants
+            inspect phone status, snap DeX screenshots, push files, or open URLs safely.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section id="quickstart" class="section container">
+      <div class="section-head">
+        <h2>Up &amp; Running in 3 Steps</h2>
+        <p>Zero Electron, zero JVM on Mac — just native Swift 6, Kotlin Multiplatform, <code>adb</code>, and <code>scrcpy</code>.</p>
+      </div>
+
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <h3>Install Mac Tools &amp; Build DexBridge.app</h3>
+            <div class="code-box">
+              <pre><code>brew install android-platform-tools scrcpy
+./scripts/build_app.sh
+cp -R build/DexBridge.app /Applications/DexBridge.app &amp;&amp; open -a /Applications/DexBridge.app</code></pre>
+              <button class="copy-btn" data-copy="brew install android-platform-tools scrcpy
+./scripts/build_app.sh
+cp -R build/DexBridge.app /Applications/DexBridge.app && open -a /Applications/DexBridge.app">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <h3>Build &amp; Install the Android Companion</h3>
+            <div class="code-box">
+              <pre><code>cd companion-kmp
+./gradlew :androidApp:assembleDebug
+adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk</code></pre>
+              <button class="copy-btn" data-copy="cd companion-kmp
+./gradlew :androidApp:assembleDebug
+adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <h3>Scan the QR Code Once</h3>
+            <p>
+              Open <strong>Settings</strong> in DexBridge on macOS and scan the QR code from the Android app.
+              Bonjour (<code>_dexbridge._tcp</code>) handles reconnection automatically after that.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture" class="section container">
+      <div class="section-head">
+        <h2>Multi-Channel Architecture</h2>
+        <p>Each capability uses the lightest, fastest transport — secured by pairing tokens and localhost guards.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Channel</th>
+              <th>Port</th>
+              <th>Transport</th>
+              <th>Role</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>ADB / scrcpy</td>
+              <td><code>5555</code> / USB</td>
+              <td>ADB RSA</td>
+              <td>One UI 8 DeX virtual display, audio/mic, window snapping, task switcher</td>
+            </tr>
+            <tr>
+              <td>Companion WS</td>
+              <td><code>47892</code></td>
+              <td>WebSocket + Token</td>
+              <td>Notifications, 2FA OTP, clipboard, trackpad/keyboard, telemetry, offers</td>
+            </tr>
+            <tr>
+              <td>Binary Drop</td>
+              <td><code>47893</code></td>
+              <td>Raw TCP + Token</td>
+              <td>Fast two-way file transfers without ADB or USB</td>
+            </tr>
+            <tr>
+              <td>MCP Server</td>
+              <td><code>47894</code></td>
+              <td>Local HTTP + Bearer</td>
+              <td>AI agent tools on <code>127.0.0.1</code> (Origin-blocked)</td>
+            </tr>
+            <tr>
+              <td>Finder WebDAV</td>
+              <td><code>47895</code></td>
+              <td>Local HTTP + Basic</td>
+              <td>Finder volume mount for <code>/sdcard</code> with path-traversal guard</td>
+            </tr>
+            <tr>
+              <td>Audio Bridge</td>
+              <td><code>47896</code></td>
+              <td>Raw TCP + Token</td>
+              <td>48&nbsp;kHz 16-bit PCM stream (<code>ScreenCaptureKit</code> → <code>AudioTrack</code>)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <div class="footer-left">
+      <img src="assets/icon.png" alt="" class="brand-icon" />
+      <span><strong>DexBridge</strong> — Built natively with Swift 6 &amp; Kotlin Multiplatform</span>
+    </div>
+    <div class="footer-links">
+      <a href="../README.md">README</a>
+      <a href="#top">Back to top</a>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
