@@ -5,6 +5,7 @@ struct DeXSidebarView: View {
     @Bindable var viewModel: BridgeViewModel
     let mode: SidebarDisplayMode
     let onSetMode: (SidebarDisplayMode) -> Void
+    var onDragPill: ((CGSize, Bool) -> Void)? = nil
     @State private var isHoveringPill = false
 
     var body: some View {
@@ -66,7 +67,7 @@ struct DeXSidebarView: View {
         }
         .padding(.leading, 10)
         .padding(.trailing, 6)
-        .frame(width: 92, height: 34)
+        .frame(width: 96, height: 34)
         .background(.ultraThinMaterial, in: Capsule())
         .background(DexTheme.canvas.opacity(isHoveringPill ? 0.88 : 0.56), in: Capsule())
         .overlay(
@@ -89,6 +90,15 @@ struct DeXSidebarView: View {
         .onHover { hovering in
             isHoveringPill = hovering
         }
+        .gesture(
+            DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                .onChanged { value in
+                    onDragPill?(value.translation, false)
+                }
+                .onEnded { value in
+                    onDragPill?(value.translation, true)
+                }
+        )
     }
 
     private var statusDotColor: Color {
@@ -142,90 +152,95 @@ struct DeXSidebarView: View {
             Divider().overlay(DexTheme.border).frame(width: 28)
 
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 7) {
+                VStack(spacing: 6) {
                     railIcon("camera.viewfinder", help: "Snap DeX Screenshot (⌘⇧S)") {
                         Task { await viewModel.captureInstantScreenshot() }
                     }
 
-                    railIcon("folder.fill", help: "Phone Files Browser") {
-                        NSApp.activate(ignoringOtherApps: true)
-                        openWindow(id: "phone-files")
-                    }
-
-                    railIcon("square.and.arrow.up", help: "Send File or APK to S22 Plus") {
-                        viewModel.pickAndSendFiles()
-                    }
-
-                    Divider().overlay(DexTheme.border).frame(width: 24).padding(.vertical, 2)
-
-                    railIcon(audioIcon, help: "Audio: \(viewModel.config.audioRoute.rawValue) (Click to cycle)") {
-                        let next: AudioRoute = switch viewModel.config.audioRoute {
-                        case .mac: .phone
-                        case .phone: .both
-                        case .both: .mac
+                    HStack(spacing: 4) {
+                        miniRailIcon("folder.fill", help: "Phone Files Browser") {
+                            NSApp.activate(ignoringOtherApps: true)
+                            openWindow(id: "phone-files")
                         }
-                        viewModel.setAudioRoute(next)
+                        miniRailIcon("square.and.arrow.up", help: "Send File or APK to S22 Plus") {
+                            viewModel.pickAndSendFiles()
+                        }
                     }
 
-                    railIcon(
-                        viewModel.isMacAudioToPhoneActive ? "hifispeaker.2.fill" : "hifispeaker.2",
-                        tint: viewModel.isMacAudioToPhoneActive ? DexTheme.emerald : .white.opacity(0.88),
-                        isActive: viewModel.isMacAudioToPhoneActive,
-                        help: "Mac Audio → Phone (Wi-Fi)"
-                    ) {
-                        viewModel.toggleMacAudioToPhone()
+                    Divider().overlay(DexTheme.border).frame(width: 30).padding(.vertical, 1)
+
+                    HStack(spacing: 4) {
+                        miniRailIcon(audioIcon, help: "Audio: \(viewModel.config.audioRoute.rawValue) (Click to cycle)") {
+                            let next: AudioRoute = switch viewModel.config.audioRoute {
+                            case .mac: .phone
+                            case .phone: .both
+                            case .both: .mac
+                            }
+                            viewModel.setAudioRoute(next)
+                        }
+                        miniRailIcon(
+                            viewModel.isMacAudioToPhoneActive ? "hifispeaker.2.fill" : "hifispeaker.2",
+                            tint: viewModel.isMacAudioToPhoneActive ? DexTheme.emerald : .white.opacity(0.88),
+                            isActive: viewModel.isMacAudioToPhoneActive,
+                            help: "Mac Audio → Phone (Wi-Fi)"
+                        ) {
+                            viewModel.toggleMacAudioToPhone()
+                        }
                     }
 
-                    railIcon(
-                        viewModel.isPhoneMicActive ? "mic.fill" : "mic",
-                        isActive: viewModel.isPhoneMicActive,
-                        help: viewModel.isPhoneMicActive ? "Phone Mic Active (Click to switch to Mac)" : "Use Phone Mic"
-                    ) {
-                        viewModel.togglePhoneMic()
-                    }
-
-                    railIcon(
-                        viewModel.isPrivacyShieldOn ? "eye.slash.fill" : "eye",
-                        tint: viewModel.isPrivacyShieldOn ? DexTheme.amber : .white.opacity(0.88),
-                        isActive: viewModel.isPrivacyShieldOn,
-                        help: "Privacy Shield (⌘⇧P)"
-                    ) {
-                        viewModel.togglePrivacyShield()
+                    HStack(spacing: 4) {
+                        miniRailIcon(
+                            viewModel.isPhoneMicActive ? "mic.fill" : "mic",
+                            isActive: viewModel.isPhoneMicActive,
+                            help: viewModel.isPhoneMicActive ? "Phone Mic Active (Click to switch to Mac)" : "Use Phone Mic"
+                        ) {
+                            viewModel.togglePhoneMic()
+                        }
+                        miniRailIcon(
+                            viewModel.isPrivacyShieldOn ? "eye.slash.fill" : "eye",
+                            tint: viewModel.isPrivacyShieldOn ? DexTheme.amber : .white.opacity(0.88),
+                            isActive: viewModel.isPrivacyShieldOn,
+                            help: "Privacy Shield (⌘⇧P)"
+                        ) {
+                            viewModel.togglePrivacyShield()
+                        }
                     }
 
                     railIcon("playpause.fill", help: "Media Play / Pause") {
                         Task { await viewModel.sendMediaKey("KEYCODE_MEDIA_PLAY_PAUSE") }
                     }
 
-                    Divider().overlay(DexTheme.border).frame(width: 24).padding(.vertical, 2)
+                    Divider().overlay(DexTheme.border).frame(width: 30).padding(.vertical, 1)
 
-                    railIcon("rectangle.lefthalf.filled", help: "Snap Android Window Left ½") {
-                        viewModel.snapAndroidWindow(.left)
+                    HStack(spacing: 4) {
+                        miniRailIcon("rectangle.lefthalf.filled", help: "Snap Android Window Left ½") {
+                            viewModel.snapAndroidWindow(.left)
+                        }
+                        miniRailIcon("rectangle.righthalf.filled", help: "Snap Android Window Right ½") {
+                            viewModel.snapAndroidWindow(.right)
+                        }
                     }
 
-                    railIcon("rectangle.righthalf.filled", help: "Snap Android Window Right ½") {
-                        viewModel.snapAndroidWindow(.right)
-                    }
-
-                    railIcon("arrow.up.left.and.arrow.down.right", help: "Maximize Android Window") {
-                        viewModel.snapAndroidWindow(.maximize)
-                    }
-
-                    railIcon("iphone.and.arrow.forward", help: "Pull Phone App to DeX") {
-                        viewModel.pullPhoneAppToDex()
+                    HStack(spacing: 4) {
+                        miniRailIcon("arrow.up.left.and.arrow.down.right", help: "Maximize Android Window") {
+                            viewModel.snapAndroidWindow(.maximize)
+                        }
+                        miniRailIcon("iphone.and.arrow.forward", help: "Pull Phone App to DeX") {
+                            viewModel.pullPhoneAppToDex()
+                        }
                     }
                 }
                 .padding(.vertical, 2)
             }
 
-            Divider().overlay(DexTheme.border).frame(width: 28)
+            Divider().overlay(DexTheme.border).frame(width: 30)
 
             railIcon("stop.fill", tint: DexTheme.coral, help: "Stop DeX Session") {
                 viewModel.stopSession()
             }
         }
-        .padding(.vertical, 10)
-        .frame(width: 58)
+        .padding(.vertical, 9)
+        .frame(width: 64)
     }
 
     private var expandedDrawer: some View {
@@ -286,13 +301,38 @@ struct DeXSidebarView: View {
             Image(systemName: systemName)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(isActive ? DexTheme.cyan : tint)
-                .frame(width: 36, height: 30)
+                .frame(width: 48, height: 28)
                 .background(
                     isActive ? DexTheme.cyan.opacity(0.20) : DexTheme.surfaceElevated.opacity(0.72),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(isActive ? DexTheme.cyan.opacity(0.6) : DexTheme.borderSubtle, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    private func miniRailIcon(
+        _ systemName: String,
+        tint: Color = .white.opacity(0.88),
+        isActive: Bool = false,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isActive ? DexTheme.cyan : tint)
+                .frame(width: 23, height: 26)
+                .background(
+                    isActive ? DexTheme.cyan.opacity(0.20) : DexTheme.surfaceElevated.opacity(0.72),
+                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .stroke(isActive ? DexTheme.cyan.opacity(0.6) : DexTheme.borderSubtle, lineWidth: 1)
                 )
         }

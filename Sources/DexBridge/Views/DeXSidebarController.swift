@@ -17,6 +17,8 @@ final class DeXSidebarController {
     private var lastDexFrame: NSRect?
     private var lastIsFullscreen = false
 
+    private var dragStartOrigin: NSPoint?
+
     func attach(to viewModel: BridgeViewModel) {
         self.viewModel = viewModel
         ensurePanel()
@@ -97,13 +99,31 @@ final class DeXSidebarController {
     }
 
     private func makeRootView(viewModel: BridgeViewModel) -> DeXSidebarView {
-        DeXSidebarView(
+        return DeXSidebarView(
             viewModel: viewModel,
             mode: mode,
             onSetMode: { [weak self] newMode in
                 self?.setMode(newMode)
+            },
+            onDragPill: { [weak self] delta, ended in
+                self?.dragFloatingPill(delta: delta, ended: ended)
             }
         )
+    }
+
+    private func dragFloatingPill(delta: CGSize, ended: Bool) {
+        guard mode == .floatingOrb, let panel else { return }
+        if dragStartOrigin == nil {
+            dragStartOrigin = panel.frame.origin
+        }
+        guard let start = dragStartOrigin else { return }
+        // SwiftUI DragGesture y increases downward; AppKit screen y increases upward.
+        let next = NSPoint(x: start.x + delta.width, y: start.y - delta.height)
+        panel.setFrameOrigin(next)
+        customOrbOrigin = next
+        if ended {
+            dragStartOrigin = nil
+        }
     }
 
     private func positionPanel(relativeTo dexFrame: NSRect, isFullscreen: Bool, animated: Bool) {
@@ -115,7 +135,7 @@ final class DeXSidebarController {
             : (screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800))
 
         if mode == .floatingOrb {
-            let pillSize = NSSize(width: 92, height: 34)
+            let pillSize = NSSize(width: 96, height: 34)
             let defaultOrigin = NSPoint(
                 x: max(bounds.minX + 10, dexFrame.minX + 10),
                 y: min(max(dexFrame.midY - pillSize.height / 2, bounds.minY + 14), bounds.maxY - pillSize.height - 14)
@@ -139,8 +159,8 @@ final class DeXSidebarController {
             return
         }
 
-        let width: CGFloat = (mode == .expandedDrawer) ? 404 : 58
-        let idealHeight: CGFloat = (mode == .expandedDrawer) ? 640 : 516
+        let width: CGFloat = (mode == .expandedDrawer) ? 404 : 64
+        let idealHeight: CGFloat = (mode == .expandedDrawer) ? 640 : 472
         let maxPanelHeight: CGFloat = min(idealHeight, max(360, dexFrame.height - 20))
 
         // Dock outside DeX's left edge if room exists; otherwise float neatly inside the left edge.
