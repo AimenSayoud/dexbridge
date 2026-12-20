@@ -95,6 +95,7 @@ final class BridgeViewModel {
     private var pendingCompanionOffers: [String: String] = [:]
     private var dismissedUSBPromptGateway: String?
     private var lastProbedGateway: String?
+    private var cachedDexDisplayID: Int?
     private static let configDefaultsKey = "DexBridge.SessionConfig.v1"
 
     init() {
@@ -975,6 +976,22 @@ final class BridgeViewModel {
         }
     }
 
+    func zoomDex(zoomIn: Bool) {
+        guard let adb = resolvedAdbPath, let serial = activeSerial else { return }
+        Task {
+            let displayID: Int?
+            if let cached = cachedDexDisplayID {
+                displayID = cached
+            } else {
+                let info = await adbService.inspectDisplayTasks(adbBinary: adb, serial: serial)
+                cachedDexDisplayID = info.dexDisplayID
+                displayID = info.dexDisplayID
+            }
+            guard let id = displayID else { return }
+            _ = await adbService.zoomDexDisplay(adbBinary: adb, serial: serial, displayID: id, zoomIn: zoomIn)
+        }
+    }
+
     func adjustLiveDexDPI(delta: Int) {
         guard let adb = resolvedAdbPath, let serial = activeSerial else { return }
         let next = min(max((liveDexDPI == 0 ? config.dpi : liveDexDPI) + delta, 100), 320)
@@ -1577,8 +1594,14 @@ final class BridgeViewModel {
             status = .running(serial: serial)
             bringScrcpyToFront(pid: proc.pid)
             startSidebarSync(forPID: proc.pid)
+            cachedDexDisplayID = nil
+            scrollZoomService.onZoom = { [weak self] zoomIn in
+                Task { @MainActor [weak self] in
+                    self?.zoomDex(zoomIn: zoomIn)
+                }
+            }
             if !scrollZoomService.start(forPID: proc.pid) {
-                appendLog(.warning, "Ctrl+Scroll zoom needs Accessibility permission (System Settings → Privacy & Security → Accessibility → toggle DexBridge off/on).")
+                appendLog(.warning, "Ctrl+Scroll zoom needs Accessibility permission (use the sidebar 🔍+/🔍- buttons anytime).")
             }
             if useDeskModePlacement, startAppPackage == nil {
                 Task { @MainActor [weak self] in

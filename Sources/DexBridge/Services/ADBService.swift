@@ -513,6 +513,17 @@ struct ADBService: Sendable {
         return res?.exitCode == 0
     }
 
+    /// Zooms the active DeX virtual display in or out via Android keycombination
+    /// (Ctrl + Numpad '+' = 113 157; Ctrl + '-' = 113 69 — verified on One UI 8 Samsung Notes).
+    func zoomDexDisplay(adbBinary: String, serial: String, displayID: Int, zoomIn: Bool) async -> Bool {
+        let key = zoomIn ? 157 : 69
+        let res = try? await ProcessRunner.run(
+            executable: adbBinary,
+            arguments: ["-s", serial, "shell", "input", "-d", "\(displayID)", "keycombination", "113", "\(key)"]
+        )
+        return res?.exitCode == 0
+    }
+
     func setDisplayDensity(adbBinary: String, serial: String, dpi: Int) async -> Bool {
         let info = await inspectDisplayTasks(adbBinary: adbBinary, serial: serial)
         guard let displayID = info.dexDisplayID else { return false }

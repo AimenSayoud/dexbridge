@@ -213,6 +213,15 @@ struct DeXSidebarView: View {
                     Divider().overlay(DexTheme.border).frame(width: 30).padding(.vertical, 1)
 
                     HStack(spacing: 4) {
+                        miniRailIcon("plus.magnifyingglass", tint: DexTheme.cyan, help: "Zoom In DeX App (Ctrl +)") {
+                            viewModel.zoomDex(zoomIn: true)
+                        }
+                        miniRailIcon("minus.magnifyingglass", tint: DexTheme.cyan, help: "Zoom Out DeX App (Ctrl -)") {
+                            viewModel.zoomDex(zoomIn: false)
+                        }
+                    }
+
+                    HStack(spacing: 4) {
                         miniRailIcon("rectangle.lefthalf.filled", help: "Snap Android Window Left ½") {
                             viewModel.snapAndroidWindow(.left)
                         }

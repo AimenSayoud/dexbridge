@@ -13,6 +13,7 @@ final class DeXScrollZoomService: @unchecked Sendable {
     private var runLoopSource: CFRunLoopSource?
     private var targetPID: Int32 = 0
     private var lastZoomTime: TimeInterval = 0
+    var onZoom: (@Sendable (Bool) -> Void)?
 
     /// Starts intercepting `Control + Scroll` while `pid` is frontmost.
     /// Returns `false` if macOS Accessibility permission is not granted yet.
@@ -109,22 +110,8 @@ final class DeXScrollZoomService: @unchecked Sendable {
         lastZoomTime = now
         lock.unlock()
 
-        // Use layout-independent Numpad +/- (works on French AZERTY, QWERTY, etc.).
-        // Scroll up (positive) = Zoom In (Ctrl + Numpad '+'); scroll down = Zoom Out (Ctrl + Numpad '-').
-        let keyCode: CGKeyCode = dir > 0 ? CGKeyCode(kVK_ANSI_KeypadPlus) : CGKeyCode(kVK_ANSI_KeypadMinus)
-        postCtrlKey(keyCode: keyCode, toPID: pid)
+        // Scroll up (positive) = Zoom In; scroll down = Zoom Out.
+        onZoom?(dir > 0)
         return nil
-    }
-
-    private func postCtrlKey(keyCode: CGKeyCode, toPID pid: Int32) {
-        guard let src = CGEventSource(stateID: .hidSystemState),
-              let down = CGEvent(keyboardEventSource: src, virtualKey: keyCode, keyDown: true),
-              let up = CGEvent(keyboardEventSource: src, virtualKey: keyCode, keyDown: false) else {
-            return
-        }
-        down.flags = .maskControl
-        up.flags = .maskControl
-        down.postToPid(pid)
-        up.postToPid(pid)
     }
 }
