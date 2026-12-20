@@ -100,7 +100,20 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var audioRoute: AudioRoute = .mac
     var recordSession: Bool = false
     var hideOnScreenKeyboard: Bool = true
+    /// `Optional` keeps Codable backwards-compatible with saved UserDefaults configs.
+    var flexDisplayEnabled: Bool? = true
+    var keepVDAppsOnCloseEnabled: Bool? = true
     var targetDisplayName: String = "Auto"
+
+    var flexDisplay: Bool {
+        get { flexDisplayEnabled ?? true }
+        set { flexDisplayEnabled = newValue }
+    }
+
+    var keepVirtualDisplayAppsOnClose: Bool {
+        get { keepVDAppsOnCloseEnabled ?? true }
+        set { keepVDAppsOnCloseEnabled = newValue }
+    }
     var fullscreenOnExternalDisplay: Bool = true
 
     var autoReconnect: Bool = true
@@ -134,6 +147,15 @@ struct SessionConfig: Codable, Equatable, Sendable {
         maxFPS = dims.fps
     }
 
+    mutating func applyOneUI8Optimal() {
+        applyPreset(.smooth1080p)
+        displayMode = .virtualDesktop
+        codec = .h265
+        flexDisplay = true
+        keepVirtualDisplayAppsOnClose = true
+        hideOnScreenKeyboard = true
+    }
+
     func buildScrcpyArguments(
         serial: String?,
         startAppPackage: String? = nil,
@@ -141,7 +163,8 @@ struct SessionConfig: Codable, Equatable, Sendable {
         recordFileURL: URL? = nil,
         miniSidecar: Bool = false,
         windowOrigin: (x: Int, y: Int)? = nil,
-        fullscreen: Bool = false
+        fullscreen: Bool = false,
+        effectiveBitrateMbps: Int? = nil
     ) -> [String] {
         var args: [String] = []
         if let serial, !serial.isEmpty {
@@ -176,6 +199,12 @@ struct SessionConfig: Codable, Equatable, Sendable {
                     args.append("--new-display=\(width)x\(height)")
                 }
                 args.append("--window-title=\(windowTitleOverride ?? "Samsung DeX (S22 Plus)")")
+                if flexDisplay {
+                    args.append("--flex-display")
+                }
+                if keepVirtualDisplayAppsOnClose {
+                    args.append("--no-vd-destroy-content")
+                }
             case .mirrorPhone:
                 args.append("--window-title=\(windowTitleOverride ?? "S22 Plus Mirror")")
             case .dexDisplayID:
@@ -231,9 +260,10 @@ struct SessionConfig: Codable, Equatable, Sendable {
             args.append("--record=\(recordFileURL.path)")
         }
 
+        let chosenBitrate = effectiveBitrateMbps ?? bitrateMbps
         args.append(contentsOf: [
             "--video-codec=\(codec.rawValue)",
-            "-b\(bitrateMbps)M",
+            "-b\(chosenBitrate)M",
             "--max-fps=\(maxFPS)"
         ])
         return args

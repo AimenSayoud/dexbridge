@@ -600,7 +600,15 @@ struct PopoverView: View {
         VStack(spacing: 10) {
             DexCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    DexSectionHeader(title: "Display & Stream", icon: "display")
+                    HStack {
+                        DexSectionHeader(title: "Display & Stream", icon: "display")
+                        Spacer()
+                        Button("One UI 8 Optimal") {
+                            viewModel.applyOneUI8OptimalPreset()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    }
 
                     HStack {
                         Text("Mode")
@@ -774,6 +782,18 @@ struct PopoverView: View {
                             icon: "record.circle",
                             isOn: $viewModel.config.recordSession,
                             activeColor: DexTheme.coral
+                        )
+                        DexToggleChip(
+                            title: "Flex Display",
+                            icon: "arrow.up.left.and.arrow.down.right",
+                            isOn: $viewModel.config.flexDisplay,
+                            isDisabled: viewModel.config.displayMode != .virtualDesktop
+                        )
+                        DexToggleChip(
+                            title: "Keep Apps",
+                            icon: "square.stack.3d.up",
+                            isOn: $viewModel.config.keepVirtualDisplayAppsOnClose,
+                            isDisabled: viewModel.config.displayMode != .virtualDesktop
                         )
                     }
                 }

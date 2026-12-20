@@ -1213,6 +1213,11 @@ final class BridgeViewModel {
         startHotspotMonitorIfNeeded()
     }
 
+    func applyOneUI8OptimalPreset() {
+        config.applyOneUI8Optimal()
+        showFeedback("Applied One UI 8 Optimal (1080p · H.265 · 60fps · Flex)")
+    }
+
     func copyCommandToClipboard() {
         let bin = resolvedScrcpyPath ?? "scrcpy"
         let cmd = config.previewCommand(scrcpyBinary: bin, serial: activeSerial)
@@ -1486,12 +1491,15 @@ final class BridgeViewModel {
             recordURL = downloads.appendingPathComponent("S22-DeX-\(formatter.string(from: Date())).mp4")
         }
         let placement = resolveMainWindowPlacement()
+        let isWireless = serial.contains(":")
+        let effectiveBitrate = (isWireless && config.autoBitrateGuard) ? min(config.bitrateMbps, 8) : config.bitrateMbps
         let args = config.buildScrcpyArguments(
             serial: serial,
             startAppPackage: startAppPackage,
             recordFileURL: recordURL,
             windowOrigin: placement.origin,
-            fullscreen: placement.fullscreen
+            fullscreen: placement.fullscreen,
+            effectiveBitrateMbps: effectiveBitrate
         )
         appendLog(.info, "Launching: \(scrcpyBinary) \(args.joined(separator: " "))")
 
