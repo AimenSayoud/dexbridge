@@ -94,7 +94,6 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var maxFPS: Int = 60
     var codec: VideoCodec = .h264
     var hidKeyboard: Bool = true
-    var captureMouseUHID: Bool = false
     var stayAwake: Bool = true
     var turnScreenOff: Bool = false
     var audioRoute: AudioRoute = .mac
@@ -256,9 +255,7 @@ struct SessionConfig: Codable, Equatable, Sendable {
             } else {
                 args.append(contentsOf: ["--keyboard=sdk", "--prefer-text"])
             }
-            if captureMouseUHID {
-                args.append("-M")
-            } else if desktopMouseBindings {
+            if desktopMouseBindings {
                 // Forward Right/Middle/Side clicks to DeX (context menus, new tabs);
                 // hold Shift + Click for Back / Home / Recents / Notifications.
                 args.append("--mouse-bind=++++:bhsn")
