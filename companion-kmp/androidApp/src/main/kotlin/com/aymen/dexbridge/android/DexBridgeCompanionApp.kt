@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import com.aymen.dexbridge.android.audio.AudioStreamClient
 import com.aymen.dexbridge.android.discovery.BonjourDiscovery
 import com.aymen.dexbridge.shared.protocol.BridgeMessage
 import com.aymen.dexbridge.shared.transport.BridgeClient
@@ -27,6 +28,10 @@ class DexBridgeCompanionApp : Application() {
 
     val bonjourDiscovery: BonjourDiscovery by lazy {
         BonjourDiscovery(applicationContext)
+    }
+
+    val audioStreamClient: AudioStreamClient by lazy {
+        AudioStreamClient(appScope)
     }
 
     override fun onCreate() {

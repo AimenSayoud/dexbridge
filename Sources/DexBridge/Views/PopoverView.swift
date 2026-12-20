@@ -442,6 +442,43 @@ struct PopoverView: View {
                         .disabled(viewModel.activeSerial == nil && !viewModel.isRecordingVoiceMemo)
                     }
 
+                    Button {
+                        viewModel.toggleMacAudioToPhone()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: viewModel.isMacAudioToPhoneActive ? "hifispeaker.2.fill" : "hifispeaker.2")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(viewModel.isMacAudioToPhoneActive ? DexTheme.emerald : DexTheme.cyan)
+                            Text("Mac Audio → Phone (Wi-Fi)")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.85))
+                            Spacer()
+                            if let client = viewModel.macAudioClients.first {
+                                let ppm = Int(((client.speed - 1.0) * 1_000_000).rounded())
+                                let sign = ppm >= 0 ? "+" : ""
+                                Text("\(client.bufferMs)ms · \(String(format: "%.0f", client.rttMs))ms RTT · \(sign)\(ppm)ppm")
+                                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(DexTheme.emerald)
+                            }
+                            Circle()
+                                .fill(viewModel.isMacAudioToPhoneActive ? DexTheme.emerald : Color.white.opacity(0.18))
+                                .frame(width: 7, height: 7)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(
+                            viewModel.isMacAudioToPhoneActive ? DexTheme.emerald.opacity(0.16) : DexTheme.surfaceElevated,
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(viewModel.isMacAudioToPhoneActive ? DexTheme.emerald.opacity(0.65) : DexTheme.borderSubtle, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(viewModel.companionDeviceName == nil && !viewModel.isMacAudioToPhoneActive)
+                    .opacity(viewModel.companionDeviceName == nil && !viewModel.isMacAudioToPhoneActive ? 0.45 : 1.0)
+
                     if let np = viewModel.nowPlaying {
                         HStack(spacing: 6) {
                             Image(systemName: "music.note")

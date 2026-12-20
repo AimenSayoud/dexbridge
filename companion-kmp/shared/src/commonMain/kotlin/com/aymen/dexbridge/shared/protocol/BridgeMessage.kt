@@ -188,6 +188,14 @@ sealed interface BridgeMessage {
         val mimeType: String = "application/octet-stream"
     ) : BridgeMessage
 
+    /** Mac -> phone: start/stop pulling Mac PCM audio from AudioBridgeServer (no ADB). */
+    @Serializable
+    @SerialName("mac_audio_stream")
+    data class MacAudioStream(
+        val enabled: Boolean,
+        val port: Int = 47896
+    ) : BridgeMessage
+
     @Serializable
     @SerialName("heartbeat")
     data class Heartbeat(

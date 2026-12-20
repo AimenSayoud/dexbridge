@@ -93,9 +93,26 @@ class BridgeForegroundService : Service() {
                     is BridgeMessage.FileOffer -> {
                         handleFileOffer(app, msg)
                     }
+                    is BridgeMessage.MacAudioStream -> {
+                        handleMacAudioStream(app, msg)
+                    }
                     else -> Unit
                 }
             }
+        }
+    }
+
+    private fun handleMacAudioStream(app: DexBridgeCompanionApp, msg: BridgeMessage.MacAudioStream) {
+        if (!msg.enabled) {
+            app.audioStreamClient.stop()
+            return
+        }
+        val prefs = getSharedPreferences("dexbridge_pairing", Context.MODE_PRIVATE)
+        val state = app.bridgeClient.connectionState.value
+        val host = (state as? ConnectionState.Connected)?.host ?: prefs.getString("host", null)
+        val token = prefs.getString("token", null)
+        if (!host.isNullOrBlank() && !token.isNullOrBlank()) {
+            app.audioStreamClient.start(host = host, token = token, port = msg.port)
         }
     }
 
@@ -175,6 +192,7 @@ class BridgeForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        (application as? DexBridgeCompanionApp)?.audioStreamClient?.stop()
         telemetryJob?.cancel()
         incomingJob?.cancel()
         stateJob?.cancel()

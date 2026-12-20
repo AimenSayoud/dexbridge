@@ -37,6 +37,8 @@ final class BridgeViewModel {
     var phoneDarkMode: Bool = false
     var phoneDND: Bool = false
     var isPhoneMicActive: Bool = false
+    var isMacAudioToPhoneActive: Bool = false
+    var macAudioClients: [AudioClientSnapshot] = []
     var isRecordingVoiceMemo: Bool = false
     var nowPlaying: NowPlayingInfo?
     var isPrivacyShieldOn: Bool = false
@@ -77,6 +79,8 @@ final class BridgeViewModel {
     private var scrcpyProcess: SupervisedProcess?
     private var mainSessionID: UUID?
     private var micProcess: SupervisedProcess?
+    private var audioBridgeServer: AudioBridgeServer?
+    private var systemAudioCapture: SystemAudioCapture?
     private var voiceMemoProcess: SupervisedProcess?
     private var voiceMemoURL: URL?
     private var appProcesses: [String: SupervisedProcess] = [:]
@@ -266,7 +270,11 @@ final class BridgeViewModel {
 
     func launchMiniSidecar(app: PinnedApp? = nil) {
         guard let scrcpy = resolvedScrcpyPath, let serial = activeSerial else {
-            showFeedback("Connect phone first")
+            if companionDeviceName != nil {
+                showFeedback("Phone Mic over Wi-Fi needs Phase 2 uplink (or connect ADB)")
+            } else {
+                showFeedback("Connect phone first")
+            }
             return
         }
         let key = app?.packageName ?? "__mini_sidecar__"
@@ -371,6 +379,13 @@ final class BridgeViewModel {
         guard case .running(let serial) = status,
               let scrcpy = resolvedScrcpyPath,
               let proc = scrcpyProcess else {
+            if activeSerial == nil {
+                if route == .phone {
+                    showFeedback("Phone audio stays on Phone")
+                } else if companionDeviceName != nil {
+                    showFeedback("Phone → Mac audio requires ADB/DeX (Mac → Phone works over Wi-Fi)")
+                }
+            }
             return
         }
         // Hot-restart main DeX window cleanly after the old process actually exits
@@ -386,6 +401,81 @@ final class BridgeViewModel {
         }
     }
 
+    func toggleMacAudioToPhone() {
+        if isMacAudioToPhoneActive {
+            stopMacAudioToPhone()
+        } else {
+            startMacAudioToPhone()
+        }
+    }
+
+    private func startMacAudioToPhone() {
+        guard companionDeviceName != nil else {
+            showFeedback("Pair/connect Android companion app first")
+            return
+        }
+        let server = AudioBridgeServer(tokenProvider: { [companionServer] in
+            companionServer.pairingToken
+        })
+        server.onClientsChanged = { [weak self] clients in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let wasEmpty = self.macAudioClients.isEmpty
+                self.macAudioClients = clients
+                if wasEmpty, let c = clients.first {
+                    let ppm = Int(((c.speed - 1.0) * 1_000_000).rounded())
+                    self.appendLog(.success, "Audio client \(c.name) connected (buf \(c.bufferMs)ms, RTT \(String(format: "%.1f", c.rttMs))ms, drift \(ppm)ppm)")
+                }
+            }
+        }
+        server.onError = { [weak self] err in
+            Task { @MainActor [weak self] in
+                self?.appendLog(.warning, err)
+            }
+        }
+
+        let capture = SystemAudioCapture()
+        capture.onBlock = { [weak server] pcm in
+            server?.broadcast(pcm)
+        }
+        capture.onFailure = { [weak self] error in
+            Task { @MainActor [weak self] in
+                self?.appendLog(.error, error.localizedDescription)
+                self?.showFeedback(error.localizedDescription)
+                self?.stopMacAudioToPhone()
+            }
+        }
+
+        server.start()
+        do {
+            try capture.start()
+            audioBridgeServer = server
+            systemAudioCapture = capture
+            isMacAudioToPhoneActive = true
+            companionServer.sendMacAudioStream(enabled: true, port: AudioProto.port)
+            appendLog(.info, "Streaming Mac system audio → Phone on TCP :\(AudioProto.port) (no ADB)")
+            showFeedback("Mac audio → Phone active")
+        } catch {
+            server.stop()
+            appendLog(.error, error.localizedDescription)
+            showFeedback(error.localizedDescription)
+        }
+    }
+
+    private func stopMacAudioToPhone() {
+        systemAudioCapture?.stop()
+        systemAudioCapture = nil
+        audioBridgeServer?.stop()
+        audioBridgeServer = nil
+        macAudioClients = []
+        if isMacAudioToPhoneActive {
+            isMacAudioToPhoneActive = false
+            companionServer.sendMacAudioStream(enabled: false, port: AudioProto.port)
+            appendLog(.info, "Stopped Mac audio → Phone stream")
+            showFeedback("Mac audio → Phone stopped")
+        }
+    }
+
     func togglePhoneMic() {
         if isPhoneMicActive, let proc = micProcess {
             proc.terminate()
@@ -396,7 +486,11 @@ final class BridgeViewModel {
         }
 
         guard let scrcpy = resolvedScrcpyPath, let serial = activeSerial else {
-            showFeedback("Connect phone first")
+            if companionDeviceName != nil {
+                showFeedback("Phone Mic over Wi-Fi needs Phase 2 uplink (or connect ADB)")
+            } else {
+                showFeedback("Connect phone first")
+            }
             return
         }
 
@@ -449,7 +543,11 @@ final class BridgeViewModel {
         }
 
         guard let scrcpy = resolvedScrcpyPath, let serial = activeSerial else {
-            showFeedback("Connect phone first")
+            if companionDeviceName != nil {
+                showFeedback("Phone Mic over Wi-Fi needs Phase 2 uplink (or connect ADB)")
+            } else {
+                showFeedback("Connect phone first")
+            }
             return
         }
 
@@ -1668,6 +1766,9 @@ final class BridgeViewModel {
             appendLog(.success, "Companion connected: \(model)")
             showFeedback("Phone Companion connected")
             startCompanionTelemetryLoop()
+            if isMacAudioToPhoneActive {
+                companionServer.sendMacAudioStream(enabled: true, port: AudioProto.port)
+            }
         case .disconnected:
             companionDeviceName = nil
             companionTelemetryTask?.cancel()

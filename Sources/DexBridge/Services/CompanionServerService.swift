@@ -143,6 +143,15 @@ final class CompanionServerService: @unchecked Sendable {
         ])
     }
 
+    /// Tells the phone to start/stop pulling Mac system audio from AudioBridgeServer (no ADB).
+    func sendMacAudioStream(enabled: Bool, port: UInt16 = AudioProto.port) {
+        sendJSONObject([
+            "type": "mac_audio_stream",
+            "enabled": enabled,
+            "port": Int(port)
+        ])
+    }
+
     private func sendJSONObject(_ object: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: object) else { return }
         queue.async { [weak self] in
