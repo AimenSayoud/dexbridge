@@ -94,6 +94,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -245,7 +246,12 @@ fun DashboardScreen(viewModel: MainViewModel) {
                                 macTelemetry = macTelemetry,
                                 onScanQr = { viewModel.handleScannedQrUri(it) },
                                 onConnect = { host, port -> viewModel.connect(host, port) },
-                                onDisconnect = { viewModel.disconnect() }
+                                onDisconnect = { viewModel.disconnect() },
+                                onOpenShareTab = { currentTab = CompanionTab.SHARE },
+                                onOpenDeckTab = { currentTab = CompanionTab.DECK },
+                                onOpenPadTab = { currentTab = CompanionTab.PAD },
+                                onCommand = { viewModel.sendCommand(it) },
+                                onPushClipboard = { viewModel.pushPhoneClipboardToMac() }
                             )
                             CompanionTab.DECK -> DeckContent(
                                 isWide = isWide,
@@ -364,14 +370,38 @@ private fun ConnectContent(
     macTelemetry: BridgeMessage.MacTelemetry?,
     onScanQr: (String) -> Unit,
     onConnect: (String, Int) -> Unit,
-    onDisconnect: () -> Unit
+    onDisconnect: () -> Unit,
+    onOpenShareTab: () -> Unit,
+    onOpenDeckTab: () -> Unit,
+    onOpenPadTab: () -> Unit,
+    onCommand: (CommandType) -> Unit,
+    onPushClipboard: () -> Boolean
 ) {
     val context = LocalContext.current
     var manualIp by remember { mutableStateOf("") }
+    var showManualIp by remember { mutableStateOf(false) }
+    var quickNote by remember { mutableStateOf<String?>(null) }
+    val isConnected = state is ConnectionState.Connected
 
     val qrCard: @Composable (Modifier) -> Unit = { mod ->
         DexCard(modifier = mod, highlighted = true) {
-            DexSectionHeader("QR Pair")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                DexSectionHeader(if (isConnected) "Mac Linked" else "Pair & Connect")
+                if (state is ConnectionState.Connected || state is ConnectionState.Connecting) {
+                    OutlinedButton(
+                        onClick = onDisconnect,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, DexColors.Coral.copy(alpha = 0.6f))
+                    ) {
+                        Text("Disconnect", fontSize = 11.sp, color = DexColors.Coral)
+                    }
+                }
+            }
+
             Button(
                 onClick = {
                     val options = GmsBarcodeScannerOptions.Builder()
@@ -396,10 +426,11 @@ private fun ConnectContent(
                 Icon(Icons.Default.QrCodeScanner, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (pairedMacName != null) "Re-Scan ($pairedMacName)" else "Scan Mac QR",
+                    if (pairedMacName != null) "Re-Scan QR ($pairedMacName)" else "Scan Mac QR Code",
                     fontWeight = FontWeight.SemiBold
                 )
             }
+
             scanStatus?.let {
                 Spacer(Modifier.height(6.dp))
                 Text(it, fontSize = 12.sp, color = DexColors.Cyan)
@@ -409,8 +440,24 @@ private fun ConnectContent(
 
     val linkCard: @Composable (Modifier) -> Unit = { mod ->
         DexCard(modifier = mod) {
-            DexSectionHeader("Direct Link")
-            if (hosts.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                DexSectionHeader("Nearby Macs")
+                TextButton(onClick = { showManualIp = !showManualIp }) {
+                    Text(if (showManualIp) "Hide IP" else "Enter IP", fontSize = 11.sp, color = DexColors.Cyan)
+                }
+            }
+
+            if (hosts.isEmpty()) {
+                Text(
+                    "Searching local Wi-Fi / Hotspot via Bonjour...",
+                    fontSize = 12.sp,
+                    color = DexColors.TextMuted
+                )
+            } else {
                 hosts.forEach { mac ->
                     OutlinedButton(
                         onClick = { onConnect(mac.host, mac.port) },
@@ -427,23 +474,19 @@ private fun ConnectContent(
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = manualIp,
-                    onValueChange = { manualIp = it },
-                    label = { Text("Mac IP") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                if (state is ConnectionState.Connected || state is ConnectionState.Connecting) {
-                    Button(
-                        onClick = onDisconnect,
-                        colors = ButtonDefaults.buttonColors(containerColor = DexColors.Coral)
-                    ) { Text("Stop") }
-                } else {
+            if (showManualIp) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = manualIp,
+                        onValueChange = { manualIp = it },
+                        label = { Text("Mac IP") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
                     Button(
                         onClick = { onConnect(manualIp, 47892) },
                         enabled = manualIp.isNotBlank()
@@ -461,6 +504,37 @@ private fun ConnectContent(
     } else {
         qrCard(Modifier)
         linkCard(Modifier)
+    }
+
+    DexCard {
+        DexSectionHeader("Quick Actions")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DexTile("Send Files", Icons.Default.FolderOpen, isConnected, modifier = Modifier.weight(1f)) {
+                    onOpenShareTab()
+                }
+                DexTile("Trackpad", Icons.Default.TouchApp, isConnected, modifier = Modifier.weight(1f)) {
+                    onOpenPadTab()
+                }
+                DexTile("DeX Deck", Icons.Default.Dashboard, isConnected, modifier = Modifier.weight(1f)) {
+                    onOpenDeckTab()
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DexTile("Snap DeX", Icons.Default.CameraAlt, isConnected, modifier = Modifier.weight(1f)) {
+                    onCommand(CommandType.SNAP_DEX)
+                }
+                DexTile("Push Clip", Icons.Default.AttachFile, isConnected, modifier = Modifier.weight(1f)) {
+                    quickNote = if (onPushClipboard()) "Clipboard sent to Mac" else "Clipboard is empty"
+                }
+                DexTile("Lock Mac", Icons.Default.Lock, isConnected, modifier = Modifier.weight(1f)) {
+                    onCommand(CommandType.LOCK_MAC)
+                }
+            }
+            quickNote?.let {
+                Text(it, fontSize = 11.sp, color = DexColors.Cyan)
+            }
+        }
     }
 
     if (macTelemetry != null) {
@@ -646,6 +720,9 @@ private fun DeckContent(
                     }
                     DexTile("Play/Pause", Icons.Default.PlayArrow, isConnected, modifier = Modifier.weight(1f)) {
                         onCommand(CommandType.MEDIA_PLAY_PAUSE)
+                    }
+                    DexTile("Lock Mac", Icons.Default.Lock, isConnected, modifier = Modifier.weight(1f)) {
+                        onCommand(CommandType.LOCK_MAC)
                     }
                 }
                 if (nowPlaying != null && nowPlaying.isPlaying) {
@@ -908,6 +985,25 @@ private fun ShareContent(
         }
     }
 
+    val samsungMyFilesPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != android.app.Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val data = result.data ?: return@rememberLauncherForActivityResult
+        val uris = mutableListOf<android.net.Uri>()
+        val clip = data.clipData
+        if (clip != null) {
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let(uris::add)
+            }
+        } else {
+            data.data?.let(uris::add)
+        }
+        if (uris.isNotEmpty()) {
+            onPickFiles(uris)
+        }
+    }
+
     if (showApkSheet) {
         ModalBottomSheet(
             onDismissRequest = { showApkSheet = false },
@@ -987,7 +1083,17 @@ private fun ShareContent(
                     enabled = isConnected && !isUploading,
                     modifier = Modifier.weight(1f)
                 ) {
-                    filePicker.launch(arrayOf("*/*"))
+                    val myFilesIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        type = "*/*"
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        setPackage("com.sec.android.app.myfiles")
+                    }
+                    runCatching {
+                        samsungMyFilesPicker.launch(myFilesIntent)
+                    }.onFailure {
+                        filePicker.launch(arrayOf("*/*"))
+                    }
                 }
                 DexTile(
                     label = "APKs",
