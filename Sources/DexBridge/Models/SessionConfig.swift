@@ -94,7 +94,7 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var maxFPS: Int = 60
     var codec: VideoCodec = .h264
     var hidKeyboard: Bool = true
-    var captureMouseUHID: Bool = false
+    var captureMouseUHID: Bool = true
     var stayAwake: Bool = true
     var turnScreenOff: Bool = false
     var audioRoute: AudioRoute = .mac
