@@ -273,43 +273,9 @@ struct PopoverView: View {
                             Task { await viewModel.openClipboardURLOnPhone() }
                         }
 
-                        Menu {
-                            Section("Open Full Window (1280×820)") {
-                                ForEach(viewModel.config.pinnedApps) { app in
-                                    Button(app.name) { viewModel.launchPinnedApp(app) }
-                                }
-                            }
-                            Section("Floating Mini Sidecar (Always on Top)") {
-                                Button("Phone Mini Screen") { viewModel.launchMiniSidecar(app: nil) }
-                                ForEach(viewModel.config.pinnedApps) { app in
-                                    Button("\(app.name) (Mini)") { viewModel.launchMiniSidecar(app: app) }
-                                }
-                            }
-                            if !viewModel.discoveredApps.isEmpty {
-                                Section("Installed on S22 Plus") {
-                                    ForEach(viewModel.discoveredApps) { app in
-                                        Button(app.name) { viewModel.launchPinnedApp(app) }
-                                    }
-                                }
-                            }
-                        } label: {
-                            VStack(spacing: 5) {
-                                Image(systemName: "square.grid.2x2.fill")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.9))
-                                Text("Apps")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.85))
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 54)
-                            .background(DexTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(DexTheme.borderSubtle, lineWidth: 1))
+                        DexTileButton(title: "Finder", icon: "externaldrive.fill", isDisabled: viewModel.activeSerial == nil) {
+                            viewModel.mountInFinder()
                         }
-                        .menuStyle(.borderlessButton)
-                        .menuIndicator(.hidden)
-                        .frame(maxWidth: .infinity)
-                        .disabled(viewModel.activeSerial == nil)
-                        .opacity(viewModel.activeSerial == nil ? 0.42 : 1.0)
 
                         Menu {
                             Button("Push Mac Clipboard → Phone") {
