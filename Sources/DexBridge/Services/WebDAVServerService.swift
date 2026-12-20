@@ -5,6 +5,7 @@ import Security
 final class WebDAVServerService: @unchecked Sendable {
     static let port: UInt16 = 47895
     static let username = "dexbridge"
+    private static let passwordDefaultsKey = "DexBridge.WebDAVPassword.v1"
 
     private let queue = DispatchQueue(label: "com.aymen.dexbridge.webdav")
     private var listener: NWListener?
@@ -14,7 +15,13 @@ final class WebDAVServerService: @unchecked Sendable {
 
     init(contextProvider: @escaping @Sendable () -> (adb: String?, serial: String?)) {
         self.contextProvider = contextProvider
-        self.password = Self.generatePassword()
+        if let saved = UserDefaults.standard.string(forKey: Self.passwordDefaultsKey), !saved.isEmpty {
+            self.password = saved
+        } else {
+            let fresh = Self.generatePassword()
+            UserDefaults.standard.set(fresh, forKey: Self.passwordDefaultsKey)
+            self.password = fresh
+        }
     }
 
     func start() {

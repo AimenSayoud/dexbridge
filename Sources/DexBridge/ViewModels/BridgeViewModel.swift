@@ -1082,6 +1082,16 @@ final class BridgeViewModel {
         showFeedback("Copied MCP Bearer token")
     }
 
+    func copyWebDAVPassword() {
+        if webdavServer == nil {
+            startWebDAVServer()
+        }
+        guard let pass = webdavServer?.password else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(pass, forType: .string)
+        showFeedback("Copied Finder WebDAV password (user: \(WebDAVServerService.username))")
+    }
+
     func installFinderQuickAction() {
         let adb = resolvedAdbPath ?? "/usr/local/bin/adb"
         do {
@@ -1123,14 +1133,15 @@ final class BridgeViewModel {
             return
         }
         Task {
-            let url = "http://\(WebDAVServerService.username):\(pass)@127.0.0.1:\(WebDAVServerService.port)"
-            let script = "mount volume \"\(url)\""
+            let script = "mount volume \"http://127.0.0.1:\(WebDAVServerService.port)\" as user name \"\(WebDAVServerService.username)\" with password \"\(pass)\""
             let res = try? await ProcessRunner.run(executable: "/usr/bin/osascript", arguments: ["-e", script])
             if res?.exitCode == 0 {
                 showFeedback("Mounted S22 Plus in Finder")
                 appendLog(.success, "Mounted WebDAV volume http://127.0.0.1:\(WebDAVServerService.port)")
             } else {
-                showFeedback("Use Finder ⌘K → http://127.0.0.1:\(WebDAVServerService.port)")
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(pass, forType: .string)
+                showFeedback("Use Finder ⌘K → http://127.0.0.1:\(WebDAVServerService.port) (password copied)")
             }
         }
     }

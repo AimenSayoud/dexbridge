@@ -138,6 +138,21 @@ struct SettingsView: View {
                         .padding(.top, 2)
                     }
 
+                    if viewModel.config.enableWebDAVMount {
+                        HStack {
+                            Label("Finder WebDAV Pass (user: dexbridge)", systemImage: "externaldrive.badge.checkmark")
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.8))
+                            Spacer()
+                            Button("Copy Pass") {
+                                viewModel.copyWebDAVPassword()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                        }
+                        .padding(.top, 2)
+                    }
+
                     HStack {
                         Label(
                             viewModel.finderQuickActionInstalled ? "Finder Quick Action Ready" : "Finder Quick Action",
