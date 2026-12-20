@@ -386,6 +386,19 @@ struct ADBService: Sendable {
         )
     }
 
+    /// Re-initializes a clean DeX virtual-display state before launching scrcpy:
+    /// clears any orphaned scrcpy server, ensures One UI 8 desktop/freeform flags,
+    /// and keeps Display #0 (phone) at its native density.
+    func prepareCleanDexSession(adbBinary: String, serial: String) async {
+        _ = try? await ProcessRunner.run(
+            executable: adbBinary,
+            arguments: [
+                "-s", serial, "shell",
+                "pkill -f com.genymobile.scrcpy.Server 2>/dev/null || true; settings put global enable_freeform_support 1; settings put global force_desktop_mode_on_external_displays 1; settings put global force_resizable_activities 1; settings put global enable_non_resizable_multi_window 1; wm density reset -d 0 2>/dev/null || true"
+            ]
+        )
+    }
+
     func inspectDisplayTasks(adbBinary: String, serial: String) async -> AndroidDisplayTasks {
         guard let res = try? await ProcessRunner.run(
             executable: adbBinary,

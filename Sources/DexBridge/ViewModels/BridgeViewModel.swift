@@ -1291,6 +1291,9 @@ final class BridgeViewModel {
                 connectedDevices = devices
 
                 if let readyWireless = devices.first(where: { $0.isReady && $0.isWireless }) {
+                    if config.displayMode == .virtualDesktop && startAppPackage == nil {
+                        await adbService.prepareCleanDexSession(adbBinary: adbBinary, serial: readyWireless.serial)
+                    }
                     onWirelessConnected(ip: targetIP, adbBinary: adbBinary, serial: readyWireless.serial)
                     startScrcpy(scrcpyBinary: scrcpyBinary, serial: readyWireless.serial, startAppPackage: startAppPackage)
                     return
@@ -1300,6 +1303,9 @@ final class BridgeViewModel {
                 if devices.contains(where: { $0.isReady && !$0.isWireless }) {
                     appendLog(.info, "USB device detected while waiting. Re-enabling wireless ADB...")
                     if let serial = await recoverWirelessViaUSB(adbBinary: adbBinary) {
+                        if config.displayMode == .virtualDesktop && startAppPackage == nil {
+                            await adbService.prepareCleanDexSession(adbBinary: adbBinary, serial: serial)
+                        }
                         onWirelessConnected(ip: effectiveTargetIP, adbBinary: adbBinary, serial: serial)
                         startScrcpy(scrcpyBinary: scrcpyBinary, serial: serial, startAppPackage: startAppPackage)
                         return
@@ -1330,6 +1336,9 @@ final class BridgeViewModel {
                 connectedDevices = updatedDevices
 
                 if let readyWireless = updatedDevices.first(where: { $0.isReady && $0.isWireless }) {
+                    if config.displayMode == .virtualDesktop && startAppPackage == nil {
+                        await adbService.prepareCleanDexSession(adbBinary: adbBinary, serial: readyWireless.serial)
+                    }
                     onWirelessConnected(ip: targetIP, adbBinary: adbBinary, serial: readyWireless.serial)
                     startScrcpy(scrcpyBinary: scrcpyBinary, serial: readyWireless.serial, startAppPackage: startAppPackage)
                     return
@@ -1575,6 +1584,11 @@ final class BridgeViewModel {
                         if self.userInitiatedStop || code == 0 || code == 15 {
                             self.appendLog(.info, "scrcpy exited cleanly (code \(code)).")
                             self.status = .idle
+                            if let adb = self.resolvedAdbPath {
+                                Task {
+                                    await self.adbService.refreshPhoneDisplayUI(adbBinary: adb, serial: serial)
+                                }
+                            }
                         } else if self.config.autoReconnect {
                             self.appendLog(.warning, "Connection dropped (code \(code)). Auto-reconnecting...")
                             self.status = .idle

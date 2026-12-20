@@ -154,6 +154,19 @@ struct SettingsView: View {
                     }
 
                     HStack {
+                        Label("Reset Stream & DeX Defaults", systemImage: "arrow.counterclockwise")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.8))
+                        Spacer()
+                        Button("Reset to Optimal") {
+                            viewModel.applyOneUI8OptimalPreset()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    }
+                    .padding(.top, 2)
+
+                    HStack {
                         Label(
                             viewModel.finderQuickActionInstalled ? "Finder Quick Action Ready" : "Finder Quick Action",
                             systemImage: viewModel.finderQuickActionInstalled ? "checkmark.circle.fill" : "bolt.square"

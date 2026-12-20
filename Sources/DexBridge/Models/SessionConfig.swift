@@ -169,8 +169,11 @@ struct SessionConfig: Codable, Equatable, Sendable {
         displayMode = .virtualDesktop
         codec = .h265
         flexDisplay = true
-        keepVirtualDisplayAppsOnClose = true
+        keepVirtualDisplayAppsOnClose = false
+        desktopMouseBindings = true
         hideOnScreenKeyboard = true
+        hidKeyboard = true
+        stayAwake = true
     }
 
     func buildScrcpyArguments(
