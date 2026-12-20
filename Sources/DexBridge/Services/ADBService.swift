@@ -24,6 +24,40 @@ struct AndroidDisplayTasks: Sendable {
     let dexDisplayID: Int?
     let dexTopTaskID: Int?
     let phoneTopTaskID: Int?
+    let dexRunningApps: [RunningDexApp]
+}
+
+struct RunningDexApp: Identifiable, Equatable, Sendable {
+    let taskID: Int
+    let packageName: String
+    let displayName: String
+    let isVisible: Bool
+
+    var id: Int { taskID }
+
+    var shortBadge: String {
+        let words = displayName.split(separator: " ")
+        if words.count >= 2 {
+            return String(words[0].prefix(1) + words[1].prefix(1)).uppercased()
+        }
+        return String(displayName.prefix(2)).uppercased()
+    }
+
+    var symbolName: String? {
+        let pkg = packageName.lowercased()
+        if pkg.contains("notes") { return "note.text" }
+        if pkg.contains("chrome") || pkg.contains("sbrowser") || pkg.contains("browser") { return "globe" }
+        if pkg.contains("gallery") { return "photo" }
+        if pkg.contains("myfiles") || pkg.contains("documentsui") { return "folder.fill" }
+        if pkg.contains("settings") { return "gearshape.fill" }
+        if pkg.contains("messaging") || pkg.contains("mms") || pkg.contains("telegram") || pkg.contains("whatsapp") { return "message.fill" }
+        if pkg.contains("youtube") || pkg.contains("music") || pkg.contains("spotify") { return "play.rectangle.fill" }
+        if pkg.contains("calendar") { return "calendar" }
+        if pkg.contains("camera") { return "camera.fill" }
+        if pkg.contains("dialer") || pkg.contains("incallui") { return "phone.fill" }
+        if pkg.contains("gm") || pkg.contains("mail") { return "envelope.fill" }
+        return nil
+    }
 }
 
 struct ADBService: Sendable {
@@ -404,13 +438,15 @@ struct ADBService: Sendable {
             executable: adbBinary,
             arguments: ["-s", serial, "shell", "dumpsys activity activities | grep -E 'Display #|Task\\{'"]
         ), res.exitCode == 0 else {
-            return AndroidDisplayTasks(dexDisplayID: nil, dexTopTaskID: nil, phoneTopTaskID: nil)
+            return AndroidDisplayTasks(dexDisplayID: nil, dexTopTaskID: nil, phoneTopTaskID: nil, dexRunningApps: [])
         }
 
         var currentDisplay: Int?
         var dexDisplayID: Int?
         var dexTopTaskID: Int?
         var phoneTopTaskID: Int?
+        var dexApps: [RunningDexApp] = []
+        var seenPackages: Set<String> = []
 
         for rawLine in res.output.split(whereSeparator: \.isNewline) {
             let line = String(rawLine)
@@ -447,14 +483,64 @@ struct ADBService: Sendable {
                 } else if dexTopTaskID == nil {
                     dexTopTaskID = taskID
                 }
+                if let pkg = Self.extractPackageName(fromTaskLine: line),
+                   pkg != "com.sec.android.app.launcher",
+                   !seenPackages.contains(pkg) {
+                    seenPackages.insert(pkg)
+                    dexApps.append(
+                        RunningDexApp(
+                            taskID: taskID,
+                            packageName: pkg,
+                            displayName: Self.friendlyAppName(for: pkg),
+                            isVisible: isVisible
+                        )
+                    )
+                }
             }
         }
 
         return AndroidDisplayTasks(
             dexDisplayID: dexDisplayID,
             dexTopTaskID: dexTopTaskID,
-            phoneTopTaskID: phoneTopTaskID
+            phoneTopTaskID: phoneTopTaskID,
+            dexRunningApps: dexApps
         )
+    }
+
+    func focusDexApp(adbBinary: String, serial: String, app: RunningDexApp, displayID: Int?) async -> Bool {
+        let did = displayID ?? 0
+        guard isValidAndroidPackageName(app.packageName) else { return false }
+        let cmd = "am task focus \(app.taskID) 2>/dev/null || { COMP=$(cmd package resolve-activity --brief \(shq(app.packageName)) | tail -n 1); am start --display \(did) --windowingMode 5 -n \"$COMP\"; }"
+        let res = try? await ProcessRunner.run(executable: adbBinary, arguments: ["-s", serial, "shell", cmd])
+        return res?.exitCode == 0
+    }
+
+    func closeDexApp(adbBinary: String, serial: String, app: RunningDexApp) async -> Bool {
+        guard isValidAndroidPackageName(app.packageName) else { return false }
+        let cmd = "am task remove \(app.taskID) 2>/dev/null || am force-stop \(shq(app.packageName))"
+        let res = try? await ProcessRunner.run(executable: adbBinary, arguments: ["-s", serial, "shell", cmd])
+        return res?.exitCode == 0
+    }
+
+    private static func extractPackageName(fromTaskLine line: String) -> String? {
+        // Format: "A=10311:com.samsung.android.app.notes" or "I=com.pkg/.Activity"
+        if let aRange = line.range(of: " A=") {
+            let afterA = line[aRange.upperBound...]
+            let token = afterA.prefix(while: { !$0.isWhitespace })
+            if let colon = token.firstIndex(of: ":") {
+                let pkg = String(token[token.index(after: colon)...])
+                if !pkg.isEmpty { return pkg }
+            }
+        }
+        if let iRange = line.range(of: " I=") {
+            let afterI = line[iRange.upperBound...]
+            let token = afterI.prefix(while: { !$0.isWhitespace })
+            if let slash = token.firstIndex(of: "/") {
+                let pkg = String(token[..<slash])
+                if !pkg.isEmpty { return pkg }
+            }
+        }
+        return nil
     }
 
     func readDisplayPixelSize(adbBinary: String, serial: String, displayID: Int) async -> (width: Int, height: Int) {

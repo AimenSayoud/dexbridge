@@ -51,6 +51,7 @@ final class BridgeViewModel {
     var receivedFromPhone: [ReceivedPhoneFile] = []
     var finderQuickActionInstalled: Bool = FinderQuickActionService.isInstalled
     var openAppNames: [String: String] = [:]
+    var runningDexApps: [RunningDexApp] = []
     var activeAppWindowCount: Int { appProcesses.count }
 
     var availableDisplayNames: [String] {
@@ -645,6 +646,7 @@ final class BridgeViewModel {
         }
         appProcesses.removeAll()
         openAppNames.removeAll()
+        runningDexApps.removeAll()
 
         if let adb = resolvedAdbPath, let serial = activeSerial {
             Task {
@@ -973,6 +975,40 @@ final class BridgeViewModel {
         Task {
             let ok = await adbService.pullPhoneAppToDex(adbBinary: adb, serial: serial)
             self.showFeedback(ok ? "Pulled phone app to DeX" : "No phone app to pull")
+            if ok { await self.refreshRunningDexApps(adbBinary: adb, serial: serial) }
+        }
+    }
+
+    func refreshRunningDexApps(adbBinary: String? = nil, serial: String? = nil) async {
+        guard let adb = adbBinary ?? resolvedAdbPath,
+              let ser = serial ?? activeSerial else {
+            runningDexApps = []
+            return
+        }
+        let tasks = await adbService.inspectDisplayTasks(adbBinary: adb, serial: ser)
+        if let did = tasks.dexDisplayID {
+            cachedDexDisplayID = did
+        }
+        if runningDexApps != tasks.dexRunningApps {
+            runningDexApps = tasks.dexRunningApps
+        }
+    }
+
+    func focusDexApp(_ app: RunningDexApp) {
+        guard let adb = resolvedAdbPath, let serial = activeSerial else { return }
+        Task {
+            _ = await adbService.focusDexApp(adbBinary: adb, serial: serial, app: app, displayID: cachedDexDisplayID)
+            try? await Task.sleep(for: .milliseconds(250))
+            await self.refreshRunningDexApps(adbBinary: adb, serial: serial)
+        }
+    }
+
+    func closeDexApp(_ app: RunningDexApp) {
+        guard let adb = resolvedAdbPath, let serial = activeSerial else { return }
+        Task {
+            _ = await adbService.closeDexApp(adbBinary: adb, serial: serial, app: app)
+            try? await Task.sleep(for: .milliseconds(250))
+            await self.refreshRunningDexApps(adbBinary: adb, serial: serial)
         }
     }
 
@@ -1580,6 +1616,7 @@ final class BridgeViewModel {
                         self.sidebarSyncTask = nil
                         self.sidebarController.close()
                         self.scrollZoomService.stop()
+                        self.runningDexApps.removeAll()
 
                         if self.userInitiatedStop || code == 0 || code == 15 {
                             self.appendLog(.info, "scrcpy exited cleanly (code \(code)).")
@@ -1987,10 +2024,12 @@ final class BridgeViewModel {
                     : self.adbService.fetchBatteryTelemetry(adbBinary: adbBinary, serial: serial)
                 async let pingTask = self.adbService.measureLatencyMs(ip: self.effectiveTargetIP)
                 async let callTask = self.adbService.isPhoneCallOrMediaActive(adbBinary: adbBinary, serial: serial)
+                async let appsTask: Void = self.refreshRunningDexApps(adbBinary: adbBinary, serial: serial)
 
                 let info = await infoTask
                 let ping = await pingTask
                 let callActive = await callTask
+                _ = await appsTask
 
                 self.telemetry = info
                 self.latencyMs = ping
