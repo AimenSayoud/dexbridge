@@ -1577,7 +1577,9 @@ final class BridgeViewModel {
             status = .running(serial: serial)
             bringScrcpyToFront(pid: proc.pid)
             startSidebarSync(forPID: proc.pid)
-            scrollZoomService.start(forPID: proc.pid)
+            if !scrollZoomService.start(forPID: proc.pid) {
+                appendLog(.warning, "Ctrl+Scroll zoom needs Accessibility permission (System Settings → Privacy & Security → Accessibility → toggle DexBridge off/on).")
+            }
             if useDeskModePlacement, startAppPackage == nil {
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(for: .seconds(1))
