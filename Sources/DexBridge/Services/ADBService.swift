@@ -111,7 +111,7 @@ struct ADBService: Sendable {
         ), res.exitCode == 0 else {
             return []
         }
-        // Line format: "23: swlan0    inet 10.116.81.218/24 brd ... scope global swlan0"
+        // Line format: "23: swlan0    inet 192.0.2.10/24 brd ... scope global swlan0"
         var out: [(iface: String, ip: String)] = []
         for line in res.output.split(whereSeparator: \.isNewline) {
             let parts = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)

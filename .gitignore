@@ -1,6 +1,7 @@
 # macOS / Swift
 .DS_Store
 .build/
+.swiftpm/
 build/
 *.xcuserstate
 *.xcodeproj/xcuserdata/
@@ -9,13 +10,36 @@ build/
 .gradle/
 .kotlin/
 local.properties
+keystore.properties
+signing.properties
+google-services.json
 companion-kmp/build/
 companion-kmp/*/build/
 companion-kmp/keystore/
 *.jks
 *.keystore
+*.p12
+*.pem
+*.key
+*.cer
+*.crt
+*.mobileprovision
 *.apk
 *.aab
+*.ipa
+*.dmg
 captures/
 .idea/
 *.iml
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+
+# Next.js / Vercel
+.vercel/
+web/.vercel/
+web/.next/
+web/out/
+web/node_modules/
