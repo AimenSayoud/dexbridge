@@ -228,20 +228,4 @@ export const QUICK_START_TABS: QuickStartTab[] = [
       },
     ],
   },
-  {
-    id: "web",
-    label: "Next.js Showcase",
-    steps: [
-      {
-        title: "Run local dev server",
-        command: "cd web && npm install && npm run dev",
-        note: "Starts Next.js 16 App Router with Turbopack.",
-      },
-      {
-        title: "Export static production bundle",
-        command: "cd web && npm run build",
-        note: "Outputs static HTML/CSS/JS into web/out/ for any host.",
-      },
-    ],
-  },
 ];

@@ -51,3 +51,12 @@ body {
   background-size: 200% 100%;
   animation: shimmer 4s linear infinite;
 }
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}

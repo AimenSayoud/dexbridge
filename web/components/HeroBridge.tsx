@@ -236,9 +236,9 @@ export function HeroBridge({ mode, onModeChange }: HeroBridgeProps) {
               </div>
               <div>
                 <div className="text-sm font-semibold text-white">
-                  Galaxy S22+
+                  Samsung Galaxy
                 </div>
-                <p className="text-xs text-slate-400">One UI 8 · Companion KMP</p>
+                <p className="text-xs text-slate-400">One UI · Companion KMP</p>
               </div>
             </div>
 
