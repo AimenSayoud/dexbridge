@@ -68,6 +68,7 @@ final class BridgeViewModel {
     private let notificationDelegate = NotificationActionDelegate()
     private let screenshotOverlay = ScreenshotOverlayController()
     private let sidebarController = DeXSidebarController()
+    private let scrollZoomService = DeXScrollZoomService()
     private var waitTask: Task<Void, Never>?
     private var telemetryTask: Task<Void, Never>?
     private var sidebarSyncTask: Task<Void, Never>?
@@ -621,6 +622,7 @@ final class BridgeViewModel {
         sidebarSyncTask?.cancel()
         sidebarSyncTask = nil
         sidebarController.close()
+        scrollZoomService.stop()
 
         if let proc = scrcpyProcess {
             appendLog(.info, "Stopping scrcpy session...")
@@ -1551,6 +1553,7 @@ final class BridgeViewModel {
                         self.sidebarSyncTask?.cancel()
                         self.sidebarSyncTask = nil
                         self.sidebarController.close()
+                        self.scrollZoomService.stop()
 
                         if self.userInitiatedStop || code == 0 || code == 15 {
                             self.appendLog(.info, "scrcpy exited cleanly (code \(code)).")
@@ -1574,6 +1577,7 @@ final class BridgeViewModel {
             status = .running(serial: serial)
             bringScrcpyToFront(pid: proc.pid)
             startSidebarSync(forPID: proc.pid)
+            scrollZoomService.start(forPID: proc.pid)
             if useDeskModePlacement, startAppPackage == nil {
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(for: .seconds(1))

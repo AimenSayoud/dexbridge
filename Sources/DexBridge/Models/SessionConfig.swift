@@ -101,7 +101,7 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var hideOnScreenKeyboard: Bool = true
     /// `Optional` keeps Codable backwards-compatible with saved UserDefaults configs.
     var flexDisplayEnabled: Bool? = true
-    var keepVDAppsOnCloseEnabled: Bool? = true
+    var keepVDAppsOnCloseEnabled: Bool? = false
     var desktopMouseBindingsEnabled: Bool? = true
     var androidPointerSpeedValue: Int? = 0
     var androidScrollSpeedValue: Int? = 3
@@ -113,7 +113,7 @@ struct SessionConfig: Codable, Equatable, Sendable {
     }
 
     var keepVirtualDisplayAppsOnClose: Bool {
-        get { keepVDAppsOnCloseEnabled ?? true }
+        get { keepVDAppsOnCloseEnabled ?? false }
         set { keepVDAppsOnCloseEnabled = newValue }
     }
 
