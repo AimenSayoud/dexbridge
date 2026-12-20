@@ -754,11 +754,19 @@ struct PopoverView: View {
                             isDisabled: viewModel.config.displayMode == .camera
                         )
                         DexToggleChip(
-                            title: "Capture Mouse",
+                            title: "Ctrl+Zoom Mouse",
                             icon: "computermouse",
                             isOn: $viewModel.config.captureMouseUHID,
                             isDisabled: viewModel.config.displayMode == .camera
                         )
+                        .help("Physical HID mouse (-M): enables Ctrl+Scroll zoom, hover & native cursor. Press Option or Cmd to release cursor.")
+                        DexToggleChip(
+                            title: "Desktop Clicks",
+                            icon: "cursorarrow.click.2",
+                            isOn: $viewModel.config.desktopMouseBindings,
+                            isDisabled: viewModel.config.displayMode == .camera || viewModel.config.captureMouseUHID
+                        )
+                        .help("Right-click opens DeX context menus & Middle-click opens tabs. Hold Shift+Right-click for Back.")
                         DexToggleChip(
                             title: "Screen Off",
                             icon: "iphone.slash",
@@ -796,6 +804,31 @@ struct PopoverView: View {
                             isDisabled: viewModel.config.displayMode != .virtualDesktop
                         )
                     }
+
+                    HStack(spacing: 10) {
+                        HStack(spacing: 4) {
+                            Text("Pointer")
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.65))
+                            Stepper("\(viewModel.config.androidPointerSpeed)", value: $viewModel.config.androidPointerSpeed, in: -7...7)
+                                .font(.caption2.monospacedDigit())
+                                .onChange(of: viewModel.config.androidPointerSpeed) { _, _ in
+                                    viewModel.applyAndroidPointerTuning()
+                                }
+                        }
+                        Spacer()
+                        HStack(spacing: 4) {
+                            Text("Scroll")
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.65))
+                            Stepper("\(viewModel.config.androidScrollSpeed)", value: $viewModel.config.androidScrollSpeed, in: 1...5)
+                                .font(.caption2.monospacedDigit())
+                                .onChange(of: viewModel.config.androidScrollSpeed) { _, _ in
+                                    viewModel.applyAndroidPointerTuning()
+                                }
+                        }
+                    }
+                    .padding(.top, 2)
                 }
             }
 

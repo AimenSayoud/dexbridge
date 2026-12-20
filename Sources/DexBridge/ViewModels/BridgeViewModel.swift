@@ -1229,6 +1229,15 @@ final class BridgeViewModel {
         showFeedback("Applied One UI 8 Optimal (1080p · H.265 · 60fps · Flex)")
     }
 
+    func applyAndroidPointerTuning() {
+        guard let adb = resolvedAdbPath, let serial = activeSerial else { return }
+        let speed = config.androidPointerSpeed
+        let scroll = config.androidScrollSpeed
+        Task {
+            await adbService.setAndroidPointerTuning(adbBinary: adb, serial: serial, speed: speed, scrollSpeed: scroll)
+        }
+    }
+
     func copyCommandToClipboard() {
         let bin = resolvedScrcpyPath ?? "scrcpy"
         let cmd = config.previewCommand(scrcpyBinary: bin, serial: activeSerial)
@@ -1481,6 +1490,12 @@ final class BridgeViewModel {
             if config.displayMode == .virtualDesktop {
                 await adbService.ensureFreeformDesktopSettings(adbBinary: adbBinary, serial: serial)
             }
+            await adbService.setAndroidPointerTuning(
+                adbBinary: adbBinary,
+                serial: serial,
+                speed: config.androidPointerSpeed,
+                scrollSpeed: config.androidScrollSpeed
+            )
             discoveredApps = await adbService.listInstalledUserApps(adbBinary: adbBinary, serial: serial)
         }
     }

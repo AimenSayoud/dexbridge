@@ -103,6 +103,9 @@ struct SessionConfig: Codable, Equatable, Sendable {
     /// `Optional` keeps Codable backwards-compatible with saved UserDefaults configs.
     var flexDisplayEnabled: Bool? = true
     var keepVDAppsOnCloseEnabled: Bool? = true
+    var desktopMouseBindingsEnabled: Bool? = true
+    var androidPointerSpeedValue: Int? = 0
+    var androidScrollSpeedValue: Int? = 3
     var targetDisplayName: String = "Auto"
 
     var flexDisplay: Bool {
@@ -113,6 +116,21 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var keepVirtualDisplayAppsOnClose: Bool {
         get { keepVDAppsOnCloseEnabled ?? true }
         set { keepVDAppsOnCloseEnabled = newValue }
+    }
+
+    var desktopMouseBindings: Bool {
+        get { desktopMouseBindingsEnabled ?? true }
+        set { desktopMouseBindingsEnabled = newValue }
+    }
+
+    var androidPointerSpeed: Int {
+        get { androidPointerSpeedValue ?? 0 }
+        set { androidPointerSpeedValue = min(max(newValue, -7), 7) }
+    }
+
+    var androidScrollSpeed: Int {
+        get { androidScrollSpeedValue ?? 3 }
+        set { androidScrollSpeedValue = min(max(newValue, 1), 5) }
     }
     var fullscreenOnExternalDisplay: Bool = true
 
@@ -238,6 +256,10 @@ struct SessionConfig: Codable, Equatable, Sendable {
             }
             if captureMouseUHID {
                 args.append("-M")
+            } else if desktopMouseBindings {
+                // Forward Right/Middle/Side clicks to DeX (context menus, new tabs);
+                // hold Shift + Click for Back / Home / Recents / Notifications.
+                args.append("--mouse-bind=++++:bhsn")
             }
             if stayAwake {
                 args.append("--stay-awake")
