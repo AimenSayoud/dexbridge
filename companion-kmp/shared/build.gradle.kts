@@ -20,7 +20,7 @@ kotlin {
         macosArm64()
     ).forEach { target ->
         target.binaries.framework {
-            baseName = "DexBridgeShared"
+            baseName = "GalaxDeckShared"
             isStatic = true
         }
     }

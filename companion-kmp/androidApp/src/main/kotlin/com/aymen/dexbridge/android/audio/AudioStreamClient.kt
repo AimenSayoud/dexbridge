@@ -19,7 +19,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
 
-private const val TAG = "DexBridgeAudioClient"
+private const val TAG = "GalaxDeckAudioClient"
 
 sealed interface AudioPlaybackState {
     data object Idle : AudioPlaybackState
@@ -132,7 +132,7 @@ class AudioStreamClient(private val scope: CoroutineScope) {
                 } finally {
                     sink.stop()
                 }
-            }, "DexBridgeAudioPlayback").apply { start() }
+            }, "GalaxDeckAudioPlayback").apply { start() }
 
             val headerBuf = ByteArray(AudioProto.HEADER_SIZE)
             var lastStatsAt = System.currentTimeMillis()

@@ -4,9 +4,9 @@ import Security
 
 final class MCPServerService: @unchecked Sendable {
     static let port: UInt16 = 47894
-    private static let tokenDefaultsKey = "DexBridge.MCPAuthToken.v1"
+    private static let tokenDefaultsKey = "GalaxDeck.MCPAuthToken.v1"
 
-    private let queue = DispatchQueue(label: "com.aymen.dexbridge.mcp")
+    private let queue = DispatchQueue(label: "com.aymen.galaxdeck.mcp")
     private var listener: NWListener?
     private(set) var authToken: String
     var onToolCall: (@Sendable (String, [String: String]) async -> String)?
@@ -186,17 +186,17 @@ final class MCPServerService: @unchecked Sendable {
                 "id": id,
                 "result": [
                     "protocolVersion": "2024-11-05",
-                    "serverInfo": ["name": "dexbridge-mcp", "version": "1.0.0"],
+                    "serverInfo": ["name": "galaxdeck-mcp", "version": "1.0.0"],
                     "capabilities": ["tools": [:]]
                 ]
             ]
         case "tools/list":
             let tools: [[String: Any]] = [
-                ["name": "get_phone_status", "description": "Get S22 Plus battery, temp, latency, and connection state", "inputSchema": ["type": "object", "properties": [:]]],
+                ["name": "get_phone_status", "description": "Get Samsung Galaxy battery, temp, latency, and connection state", "inputSchema": ["type": "object", "properties": [:]]],
                 ["name": "snap_dex_screenshot", "description": "Capture live Samsung DeX window screenshot to Downloads", "inputSchema": ["type": "object", "properties": [:]]],
-                ["name": "send_file_to_phone", "description": "Send a local file or APK to the S22 Plus", "inputSchema": ["type": "object", "properties": ["local_path": ["type": "string"]], "required": ["local_path"]]],
-                ["name": "open_url_on_phone", "description": "Open an http/https URL on the S22 Plus", "inputSchema": ["type": "object", "properties": ["url": ["type": "string"]], "required": ["url"]]],
-                ["name": "toggle_privacy_shield", "description": "Toggle DexBridge Privacy Shield on macOS", "inputSchema": ["type": "object", "properties": [:]]]
+                ["name": "send_file_to_phone", "description": "Send a local file or APK to the Samsung Galaxy", "inputSchema": ["type": "object", "properties": ["local_path": ["type": "string"]], "required": ["local_path"]]],
+                ["name": "open_url_on_phone", "description": "Open an http/https URL on the Samsung Galaxy", "inputSchema": ["type": "object", "properties": ["url": ["type": "string"]], "required": ["url"]]],
+                ["name": "toggle_privacy_shield", "description": "Toggle GalaxDeck Privacy Shield on macOS", "inputSchema": ["type": "object", "properties": [:]]]
             ]
             return ["jsonrpc": "2.0", "id": id, "result": ["tools": tools]]
         case "tools/call":

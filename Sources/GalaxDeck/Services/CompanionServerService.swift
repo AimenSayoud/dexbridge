@@ -16,9 +16,9 @@ enum CompanionIncomingEvent: Sendable {
 
 final class CompanionServerService: @unchecked Sendable {
     static let port: UInt16 = 47892
-    private static let tokenDefaultsKey = "DexBridge.CompanionPairingToken.v1"
+    private static let tokenDefaultsKey = "GalaxDeck.CompanionPairingToken.v1"
 
-    private let queue = DispatchQueue(label: "com.aymen.dexbridge.companion-server")
+    private let queue = DispatchQueue(label: "com.aymen.galaxdeck.companion-server")
     private var listener: NWListener?
     private var activeConnection: NWConnection?
     private var isAuthenticated = false
@@ -61,7 +61,7 @@ final class CompanionServerService: @unchecked Sendable {
         }
 
         let hostName = Host.current().localizedName ?? "MacBook"
-        newListener.service = NWListener.Service(name: hostName, type: "_dexbridge._tcp")
+        newListener.service = NWListener.Service(name: hostName, type: "_galaxdeck._tcp")
 
         newListener.newConnectionHandler = { [weak self] connection in
             self?.handleNewConnection(connection)
@@ -170,7 +170,7 @@ final class CompanionServerService: @unchecked Sendable {
         guard let ip = Self.localWiFiIPv4() else { return nil }
         let name = (Host.current().localizedName ?? "MacBook")
             .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "MacBook"
-        return "dexbridge://pair?h=\(ip)&p=\(Self.port)&t=\(pairingToken)&n=\(name)"
+        return "galaxdeck://pair?h=\(ip)&p=\(Self.port)&t=\(pairingToken)&n=\(name)"
     }
 
     static func localWiFiIPv4(interfaceName: String = "en0") -> String? {

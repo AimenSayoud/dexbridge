@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DexBridge — Samsung DeX &amp; Android Continuity for macOS</title>
+  <title>GalaxDeck — Samsung DeX &amp; Android Continuity for macOS</title>
   <meta name="description" content="Turn your Mac and Android phone into one seamless workspace: wireless One UI 8 DeX, cable-free file sharing, live Mac-to-Phone audio, mirrored 2FA notifications, and a pocket trackpad." />
   <link rel="icon" type="image/png" href="assets/icon.png" />
   <link rel="stylesheet" href="styles.css" />
@@ -15,8 +15,8 @@
   <header class="nav-wrap">
     <nav class="nav container">
       <a href="#top" class="brand">
-        <img src="assets/icon.png" alt="DexBridge Icon" class="brand-icon" />
-        <span>DexBridge</span>
+        <img src="assets/icon.png" alt="GalaxDeck Icon" class="brand-icon" />
+        <span>GalaxDeck</span>
       </a>
       <div class="nav-links">
         <a href="#features">Features</a>
@@ -41,15 +41,16 @@
       </h1>
       <p class="hero-sub">
         Samsung discontinued DeX for PC, and macOS never got Continuity for Android.
-        <strong>DexBridge</strong> unites both devices natively — wireless 60&nbsp;FPS DeX,
+        <strong>GalaxDeck</strong> unites both devices natively — wireless 60&nbsp;FPS DeX,
         cable-free file drops, live Mac-to-Phone audio, mirrored 2FA notifications, and a pocket trackpad.
       </p>
       <div class="hero-actions">
-        <a href="#quickstart" class="btn btn-primary">Build &amp; Run in 3 Steps</a>
+        <a href="https://github.com/AimenSayoud/galaxdeck/releases/latest/download/GalaxDeck-macOS.zip" class="btn btn-primary">Download for macOS</a>
+        <a href="https://github.com/AimenSayoud/galaxdeck/releases/latest/download/GalaxDeck-Android.apk" class="btn btn-ghost">Download Android APK</a>
         <a href="#features" class="btn btn-ghost">Explore Features</a>
       </div>
       <div class="hero-frame">
-        <img src="assets/cover.png" alt="DexBridge macOS and Samsung Galaxy showcase" />
+        <img src="assets/cover.png" alt="GalaxDeck macOS and Samsung Galaxy showcase" />
       </div>
     </section>
 
@@ -96,7 +97,7 @@
           </div>
           <h3>Two-Way Wi-Fi File Drop</h3>
           <p>
-            Drop files or zipped folders from Mac straight to <code>Download/DexBridge</code> on your phone,
+            Drop files or zipped folders from Mac straight to <code>Download/GalaxDeck</code> on your phone,
             or share from <strong>Samsung My Files</strong> &amp; Gallery straight to <code>~/Downloads</code>.
           </p>
         </article>
@@ -173,14 +174,14 @@
         <div class="step">
           <div class="step-num">1</div>
           <div class="step-body">
-            <h3>Install Mac Tools &amp; Build DexBridge.app</h3>
+            <h3>Install Mac Tools &amp; Build GalaxDeck.app</h3>
             <div class="code-box">
               <pre><code>brew install android-platform-tools scrcpy
 ./scripts/build_app.sh
-cp -R build/DexBridge.app /Applications/DexBridge.app &amp;&amp; open -a /Applications/DexBridge.app</code></pre>
+cp -R build/GalaxDeck.app /Applications/GalaxDeck.app &amp;&amp; open -a /Applications/GalaxDeck.app</code></pre>
               <button class="copy-btn" data-copy="brew install android-platform-tools scrcpy
 ./scripts/build_app.sh
-cp -R build/DexBridge.app /Applications/DexBridge.app && open -a /Applications/DexBridge.app">Copy</button>
+cp -R build/GalaxDeck.app /Applications/GalaxDeck.app && open -a /Applications/GalaxDeck.app">Copy</button>
             </div>
           </div>
         </div>
@@ -205,8 +206,8 @@ adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk">Copy</bu
           <div class="step-body">
             <h3>Scan the QR Code Once</h3>
             <p>
-              Open <strong>Settings</strong> in DexBridge on macOS and scan the QR code from the Android app.
-              Bonjour (<code>_dexbridge._tcp</code>) handles reconnection automatically after that.
+              Open <strong>Settings</strong> in GalaxDeck on macOS and scan the QR code from the Android app.
+              Bonjour (<code>_galaxdeck._tcp</code>) handles reconnection automatically after that.
             </p>
           </div>
         </div>
@@ -274,7 +275,7 @@ adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk">Copy</bu
   <footer class="footer container">
     <div class="footer-left">
       <img src="assets/icon.png" alt="" class="brand-icon" />
-      <span><strong>DexBridge</strong> — Built natively with Swift 6 &amp; Kotlin Multiplatform</span>
+      <span><strong>GalaxDeck</strong> — Built natively with Swift 6 &amp; Kotlin Multiplatform</span>
     </div>
     <div class="footer-links">
       <a href="../README.md">README</a>

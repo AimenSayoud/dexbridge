@@ -10,22 +10,22 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.aymen.dexbridge.companion"
+        applicationId = "com.aymen.galaxdeck.companion"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
     }
 
     signingConfigs {
         val storePath = providers.gradleProperty("DEXBRIDGE_STORE_FILE").orNull
             ?: System.getenv("DEXBRIDGE_STORE_FILE")
-            ?: "../keystore/dexbridge-release.jks"
+            ?: "../keystore/galaxdeck-release.jks"
         val storePass = providers.gradleProperty("DEXBRIDGE_STORE_PASSWORD").orNull
             ?: System.getenv("DEXBRIDGE_STORE_PASSWORD")
         val alias = providers.gradleProperty("DEXBRIDGE_KEY_ALIAS").orNull
             ?: System.getenv("DEXBRIDGE_KEY_ALIAS")
-            ?: "dexbridge"
+            ?: "galaxdeck"
         val keyPass = providers.gradleProperty("DEXBRIDGE_KEY_PASSWORD").orNull
             ?: System.getenv("DEXBRIDGE_KEY_PASSWORD")
             ?: storePass

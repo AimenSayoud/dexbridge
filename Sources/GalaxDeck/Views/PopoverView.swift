@@ -84,7 +84,7 @@ struct PopoverView: View {
             }
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("DexBridge")
+                Text("GalaxDeck")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.white)
                 Text("S22 PLUS · WIRELESS CONSOLE")
@@ -131,7 +131,7 @@ struct PopoverView: View {
                     .foregroundStyle(DexTheme.coral.opacity(0.9))
             }
             .buttonStyle(.borderless)
-            .help("Quit DexBridge")
+            .help("Quit GalaxDeck")
         }
     }
 
@@ -557,7 +557,7 @@ struct PopoverView: View {
         DexCard {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    DexSectionHeader(title: "Received from S22 Plus", icon: "tray.and.arrow.down.fill")
+                    DexSectionHeader(title: "Received from Samsung Galaxy", icon: "tray.and.arrow.down.fill")
                     Spacer()
                     Button {
                         viewModel.openMacDownloadsFolder()
@@ -999,7 +999,7 @@ struct PopoverView: View {
         .padding(.vertical, 3)
         .background(DexTheme.surfaceElevated, in: Capsule())
         .overlay(Capsule().stroke(DexTheme.border, lineWidth: 1))
-        .help("S22 Plus Battery & Temperature")
+        .help("Samsung Galaxy Battery & Temperature")
     }
 
     @ViewBuilder

@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct DexBridgeApp: App {
+struct GalaxDeckApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var viewModel = BridgeViewModel()
 
@@ -29,7 +29,7 @@ struct DexBridgeApp: App {
                     }
                 }
         } label: {
-            Label("DexBridge", systemImage: viewModel.menuBarIconName)
+            Label("GalaxDeck", systemImage: viewModel.menuBarIconName)
         }
         .menuBarExtraStyle(.window)
 

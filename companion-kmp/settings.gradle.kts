@@ -13,6 +13,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "DexBridgeCompanion"
+rootProject.name = "GalaxDeckCompanion"
 include(":shared")
 include(":androidApp")

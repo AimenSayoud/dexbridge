@@ -4,7 +4,7 @@ import Network
 final class BinaryDropServer: @unchecked Sendable {
     static let port: UInt16 = 47893
 
-    private let queue = DispatchQueue(label: "com.aymen.dexbridge.binary-drop")
+    private let queue = DispatchQueue(label: "com.aymen.galaxdeck.binary-drop")
     private var listener: NWListener?
     private let tokenProvider: @Sendable () -> String
     var onFileReceived: (@Sendable (URL) -> Void)?

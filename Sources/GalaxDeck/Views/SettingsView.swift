@@ -140,7 +140,7 @@ struct SettingsView: View {
 
                     if viewModel.config.enableWebDAVMount {
                         HStack {
-                            Label("Finder WebDAV Pass (user: dexbridge)", systemImage: "externaldrive.badge.checkmark")
+                            Label("Finder WebDAV Pass (user: galaxdeck)", systemImage: "externaldrive.badge.checkmark")
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.8))
                             Spacer()

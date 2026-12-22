@@ -2,17 +2,17 @@
 import PackageDescription
 
 let package = Package(
-    name: "DexBridge",
+    name: "GalaxDeck",
     platforms: [
         .macOS(.v15)
     ],
     products: [
-        .executable(name: "DexBridge", targets: ["DexBridge"])
+        .executable(name: "GalaxDeck", targets: ["GalaxDeck"])
     ],
     targets: [
         .executableTarget(
-            name: "DexBridge",
-            path: "Sources/DexBridge",
+            name: "GalaxDeck",
+            path: "Sources/GalaxDeck",
             swiftSettings: [
                 .swiftLanguageMode(.v6)
             ]

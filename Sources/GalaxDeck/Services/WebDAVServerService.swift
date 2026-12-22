@@ -4,10 +4,10 @@ import Security
 
 final class WebDAVServerService: @unchecked Sendable {
     static let port: UInt16 = 47895
-    static let username = "dexbridge"
-    private static let passwordDefaultsKey = "DexBridge.WebDAVPassword.v1"
+    static let username = "galaxdeck"
+    private static let passwordDefaultsKey = "GalaxDeck.WebDAVPassword.v1"
 
-    private let queue = DispatchQueue(label: "com.aymen.dexbridge.webdav")
+    private let queue = DispatchQueue(label: "com.aymen.galaxdeck.webdav")
     private var listener: NWListener?
     private let adbService = ADBService()
     private let contextProvider: @Sendable () async -> (adb: String?, serial: String?)
@@ -95,7 +95,7 @@ final class WebDAVServerService: @unchecked Sendable {
                 self.sendResponse(
                     connection,
                     status: "401 Unauthorized",
-                    headers: ["WWW-Authenticate": "Basic realm=\"DexBridge\""],
+                    headers: ["WWW-Authenticate": "Basic realm=\"GalaxDeck\""],
                     body: Data("Unauthorized".utf8)
                 )
                 return

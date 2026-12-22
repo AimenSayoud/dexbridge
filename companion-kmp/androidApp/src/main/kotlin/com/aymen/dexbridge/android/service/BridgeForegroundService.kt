@@ -10,7 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import com.aymen.dexbridge.android.DexBridgeCompanionApp
+import com.aymen.dexbridge.android.GalaxDeckCompanionApp
 import com.aymen.dexbridge.android.share.BinaryTransferClient
 import com.aymen.dexbridge.android.telemetry.DeviceTelemetryReader
 import com.aymen.dexbridge.android.ui.MainActivity
@@ -37,7 +37,7 @@ class BridgeForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val app = application as DexBridgeCompanionApp
+        val app = application as GalaxDeckCompanionApp
         val host = intent?.getStringExtra(EXTRA_HOST)
         val port = intent?.getIntExtra(EXTRA_PORT, BridgeMessage.DEFAULT_PORT) ?: BridgeMessage.DEFAULT_PORT
         val token = intent?.getStringExtra(EXTRA_TOKEN)
@@ -57,7 +57,7 @@ class BridgeForegroundService : Service() {
         return START_STICKY
     }
 
-    private fun observeConnectionState(app: DexBridgeCompanionApp) {
+    private fun observeConnectionState(app: GalaxDeckCompanionApp) {
         stateJob?.cancel()
         val nm = getSystemService(NotificationManager::class.java)
         stateJob = serviceScope.launch {
@@ -74,7 +74,7 @@ class BridgeForegroundService : Service() {
         }
     }
 
-    private fun startIncomingListener(app: DexBridgeCompanionApp) {
+    private fun startIncomingListener(app: GalaxDeckCompanionApp) {
         incomingJob?.cancel()
         incomingJob = serviceScope.launch(Dispatchers.Main) {
             app.bridgeClient.incomingMessages.collect { msg ->
@@ -84,7 +84,7 @@ class BridgeForegroundService : Service() {
                             msg.kind == BridgeMessage.SharePayload.Kind.TEXT
                         ) {
                             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("DexBridge", msg.content))
+                            clipboard.setPrimaryClip(ClipData.newPlainText("GalaxDeck", msg.content))
                         }
                     }
                     is BridgeMessage.NowPlaying -> {
@@ -102,12 +102,12 @@ class BridgeForegroundService : Service() {
         }
     }
 
-    private fun handleMacAudioStream(app: DexBridgeCompanionApp, msg: BridgeMessage.MacAudioStream) {
+    private fun handleMacAudioStream(app: GalaxDeckCompanionApp, msg: BridgeMessage.MacAudioStream) {
         if (!msg.enabled) {
             app.audioStreamClient.stop()
             return
         }
-        val prefs = getSharedPreferences("dexbridge_pairing", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences("galaxdeck_pairing", Context.MODE_PRIVATE)
         val state = app.bridgeClient.connectionState.value
         val host = (state as? ConnectionState.Connected)?.host ?: prefs.getString("host", null)
         val token = prefs.getString("token", null)
@@ -116,9 +116,9 @@ class BridgeForegroundService : Service() {
         }
     }
 
-    private fun handleFileOffer(app: DexBridgeCompanionApp, offer: BridgeMessage.FileOffer) {
+    private fun handleFileOffer(app: GalaxDeckCompanionApp, offer: BridgeMessage.FileOffer) {
         serviceScope.launch(Dispatchers.IO) {
-            val prefs = getSharedPreferences("dexbridge_pairing", Context.MODE_PRIVATE)
+            val prefs = getSharedPreferences("galaxdeck_pairing", Context.MODE_PRIVATE)
             val state = app.bridgeClient.connectionState.value
             val host = (state as? ConnectionState.Connected)?.host ?: prefs.getString("host", null)
             val token = prefs.getString("token", null)
@@ -148,9 +148,9 @@ class BridgeForegroundService : Service() {
                     openIntent,
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
-                val notif = NotificationCompat.Builder(this@BridgeForegroundService, DexBridgeCompanionApp.CHANNEL_ID)
+                val notif = NotificationCompat.Builder(this@BridgeForegroundService, GalaxDeckCompanionApp.CHANNEL_ID)
                     .setContentTitle("Received from Mac")
-                    .setContentText("${offer.name} → Download/DexBridge")
+                    .setContentText("${offer.name} → Download/GalaxDeck")
                     .setSmallIcon(android.R.drawable.stat_sys_download_done)
                     .setContentIntent(pending)
                     .setAutoCancel(true)
@@ -160,7 +160,7 @@ class BridgeForegroundService : Service() {
         }
     }
 
-    private fun startTelemetryLoop(app: DexBridgeCompanionApp) {
+    private fun startTelemetryLoop(app: GalaxDeckCompanionApp) {
         telemetryJob?.cancel()
         val reader = DeviceTelemetryReader(applicationContext)
         telemetryJob = serviceScope.launch {
@@ -182,8 +182,8 @@ class BridgeForegroundService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        return NotificationCompat.Builder(this, DexBridgeCompanionApp.CHANNEL_ID)
-            .setContentTitle("DexBridge Companion")
+        return NotificationCompat.Builder(this, GalaxDeckCompanionApp.CHANNEL_ID)
+            .setContentTitle("GalaxDeck Companion")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentIntent(pendingIntent)
@@ -192,7 +192,7 @@ class BridgeForegroundService : Service() {
     }
 
     override fun onDestroy() {
-        (application as? DexBridgeCompanionApp)?.audioStreamClient?.stop()
+        (application as? GalaxDeckCompanionApp)?.audioStreamClient?.stop()
         telemetryJob?.cancel()
         incomingJob?.cancel()
         stateJob?.cancel()

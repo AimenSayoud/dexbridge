@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="DexBridge"
+APP_NAME="GalaxDeck"
 BUILD_DIR="$ROOT_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 CONTENTS_DIR="$APP_BUNDLE/Contents"
@@ -23,8 +23,8 @@ rm -rf "$APP_BUNDLE"
 mkdir -p "$MACOS_DIR" "$RES_DIR"
 cp "$BIN_PATH" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
-if [[ -f "$ROOT_DIR/scripts/DexBridge.icns" ]]; then
-    cp "$ROOT_DIR/scripts/DexBridge.icns" "$RES_DIR/DexBridge.icns"
+if [[ -f "$ROOT_DIR/scripts/GalaxDeck.icns" ]]; then
+    cp "$ROOT_DIR/scripts/GalaxDeck.icns" "$RES_DIR/GalaxDeck.icns"
 fi
 
 cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
@@ -35,19 +35,19 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleExecutable</key>
-    <string>DexBridge</string>
+    <string>GalaxDeck</string>
     <key>CFBundleIconFile</key>
-    <string>DexBridge</string>
+    <string>GalaxDeck</string>
     <key>CFBundleIdentifier</key>
-    <string>com.aymen.dexbridge</string>
+    <string>com.aymen.galaxdeck</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>DexBridge</string>
+    <string>GalaxDeck</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.0.2</string>
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
@@ -59,7 +59,7 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>DexBridge connects to your Android phone over Wi-Fi/Hotspot via ADB and scrcpy.</string>
+    <string>GalaxDeck connects to your Android phone over Wi-Fi/Hotspot via ADB and scrcpy.</string>
 </dict>
 </plist>
 EOF

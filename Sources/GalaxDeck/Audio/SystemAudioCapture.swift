@@ -24,7 +24,7 @@ final class SystemAudioCapture: NSObject, AudioSource, SCStreamOutput, SCStreamD
     var onBlock: (@Sendable (Data) -> Void)?
     var onFailure: (@Sendable (Error) -> Void)?
 
-    private let queue = DispatchQueue(label: "com.aymen.dexbridge.system-audio")
+    private let queue = DispatchQueue(label: "com.aymen.galaxdeck.system-audio")
     private var stream: SCStream?
     private var accumulator = Data()
     private var starting = false
@@ -37,7 +37,7 @@ final class SystemAudioCapture: NSObject, AudioSource, SCStreamOutput, SCStreamD
         if !CGPreflightScreenCaptureAccess() {
             if !CGRequestScreenCaptureAccess() {
                 throw SystemAudioCaptureError.permissionDenied(
-                    "Enable DexBridge in System Settings › Privacy & Security › Screen & System Audio Recording."
+                    "Enable GalaxDeck in System Settings › Privacy & Security › Screen & System Audio Recording."
                 )
             }
         }
@@ -85,7 +85,7 @@ final class SystemAudioCapture: NSObject, AudioSource, SCStreamOutput, SCStreamD
             || text.localizedCaseInsensitiveContains("permission")
             || (error as NSError).domain == "com.apple.ScreenCaptureKit.SCStreamErrorDomain" {
             return SystemAudioCaptureError.permissionDenied(
-                "Enable DexBridge in System Settings › Privacy & Security › Screen & System Audio Recording (toggle off/on after rebuilds)."
+                "Enable GalaxDeck in System Settings › Privacy & Security › Screen & System Audio Recording (toggle off/on after rebuilds)."
             )
         }
         return error

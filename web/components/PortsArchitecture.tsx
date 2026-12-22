@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { Network, ShieldCheck } from "lucide-react";
-import { BridgeMode, CHANNELS } from "@/lib/dexbridge-data";
+import { BridgeMode, CHANNELS } from "@/lib/galaxdeck-data";
 
 export function PortsArchitecture({ mode }: { mode: BridgeMode }) {
   return (

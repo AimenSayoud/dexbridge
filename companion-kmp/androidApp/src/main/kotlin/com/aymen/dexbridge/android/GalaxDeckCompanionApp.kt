@@ -12,7 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
-class DexBridgeCompanionApp : Application() {
+class GalaxDeckCompanionApp : Application() {
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -42,16 +42,16 @@ class DexBridgeCompanionApp : Application() {
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "DexBridge Connection",
+            "GalaxDeck Connection",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Keeps your S22 Plus connected to DexBridge on Mac"
+            description = "Keeps your S22 Plus connected to GalaxDeck on Mac"
             setShowBadge(false)
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
     companion object {
-        const val CHANNEL_ID = "dexbridge_bridge_channel"
+        const val CHANNEL_ID = "galaxdeck_bridge_channel"
     }
 }

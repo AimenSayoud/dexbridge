@@ -11,7 +11,7 @@ import {
   QrCode,
   Sparkles,
 } from "lucide-react";
-import { BENTO_FEATURES, BridgeMode } from "@/lib/dexbridge-data";
+import { BENTO_FEATURES, BridgeMode } from "@/lib/galaxdeck-data";
 
 const ACCENT_MAP = {
   cyan: "from-cyan-500/20 via-sky-500/5 to-transparent border-cyan-400/25 text-cyan-300",

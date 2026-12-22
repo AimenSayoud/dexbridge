@@ -97,7 +97,7 @@ final class BridgeViewModel {
     private var dismissedUSBPromptGateway: String?
     private var lastProbedGateway: String?
     private var cachedDexDisplayID: Int?
-    private static let configDefaultsKey = "DexBridge.SessionConfig.v1"
+    private static let configDefaultsKey = "GalaxDeck.SessionConfig.v1"
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.configDefaultsKey),
@@ -707,13 +707,13 @@ final class BridgeViewModel {
             }
         }
         if installedCount > 0 {
-            let msg = "Installed \(installedCount) APK\(installedCount == 1 ? "" : "s") on S22 Plus"
+            let msg = "Installed \(installedCount) APK\(installedCount == 1 ? "" : "s") on Samsung Galaxy"
             showFeedback(msg)
             Task {
                 await notificationBridge.postMacNotification(
-                    title: "DexBridge",
+                    title: "GalaxDeck",
                     body: msg,
-                    identifier: "dexbridge-apk-\(UUID().uuidString)"
+                    identifier: "galaxdeck-apk-\(UUID().uuidString)"
                 )
             }
         } else if sentCount > 0 {
@@ -721,9 +721,9 @@ final class BridgeViewModel {
             showFeedback(msg)
             Task {
                 await notificationBridge.postMacNotification(
-                    title: "File Sent to S22 Plus",
+                    title: "File Sent to Samsung Galaxy",
                     body: "Saved in \(targetDir)/ (My Files → Downloads)",
-                    identifier: "dexbridge-send-\(UUID().uuidString)"
+                    identifier: "galaxdeck-send-\(UUID().uuidString)"
                 )
             }
             if showFiles {
@@ -733,7 +733,7 @@ final class BridgeViewModel {
     }
 
     /// Mac -> phone without ADB: announce each file over the companion WebSocket; the phone
-    /// pulls it from BinaryDropServer and saves it to Download/DexBridge.
+    /// pulls it from BinaryDropServer and saves it to Download/GalaxDeck.
     func sendFilesViaCompanion(_ urls: [URL]) async {
         guard let dropServer = binaryDropServer, companionDeviceName != nil else {
             showFeedback("Companion app not connected")
@@ -749,7 +749,7 @@ final class BridgeViewModel {
             if isDir.boolValue {
                 // Folders travel as a zip.
                 let zipURL = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("DexBridge-\(UUID().uuidString.prefix(8))", isDirectory: true)
+                    .appendingPathComponent("GalaxDeck-\(UUID().uuidString.prefix(8))", isDirectory: true)
                 try? FileManager.default.createDirectory(at: zipURL, withIntermediateDirectories: true)
                 let dest = zipURL.appendingPathComponent("\(url.lastPathComponent).zip")
                 let res = try? await ProcessRunner.run(
@@ -796,7 +796,7 @@ final class BridgeViewModel {
 
     func cachePreviewFile(_ item: RemoteFileItem) async -> URL? {
         guard let adb = resolvedAdbPath, let serial = activeSerial else { return nil }
-        let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent("DexBridgePreview", isDirectory: true)
+        let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent("GalaxDeckPreview", isDirectory: true)
         try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
         let expected = cacheDir.appendingPathComponent(item.name)
         if FileManager.default.fileExists(atPath: expected.path) {
@@ -881,7 +881,7 @@ final class BridgeViewModel {
 
             let area = width * height
             let name = (info[kCGWindowName as String] as? String) ?? ""
-            if name.contains("Samsung DeX") || name.contains("S22 Plus") {
+            if name.contains("Samsung DeX") || name.contains("Samsung Galaxy") {
                 return windowID
             }
             if area > bestArea {
@@ -1153,7 +1153,7 @@ final class BridgeViewModel {
             try FinderQuickActionService.install(adbPath: adb)
             finderQuickActionInstalled = FinderQuickActionService.isInstalled
             showFeedback("Installed Finder Quick Action")
-            appendLog(.success, "Installed ~/Library/Services/Send to S22 Plus.workflow")
+            appendLog(.success, "Installed ~/Library/Services/Send to Samsung Galaxy.workflow")
         } catch {
             appendLog(.error, "Quick Action install failed: \(error.localizedDescription)")
             showFeedback("Could not install Quick Action")
@@ -1172,7 +1172,7 @@ final class BridgeViewModel {
             return
         }
         companionServer.sendSharePayload(kind: "CLIPBOARD", content: text)
-        showFeedback("Pushed clipboard to S22 Plus")
+        showFeedback("Pushed clipboard to Samsung Galaxy")
     }
 
     func mountInFinder() {
@@ -1191,7 +1191,7 @@ final class BridgeViewModel {
             let script = "mount volume \"http://127.0.0.1:\(WebDAVServerService.port)\" as user name \"\(WebDAVServerService.username)\" with password \"\(pass)\""
             let res = try? await ProcessRunner.run(executable: "/usr/bin/osascript", arguments: ["-e", script])
             if res?.exitCode == 0 {
-                showFeedback("Mounted S22 Plus in Finder")
+                showFeedback("Mounted Samsung Galaxy in Finder")
                 appendLog(.success, "Mounted WebDAV volume http://127.0.0.1:\(WebDAVServerService.port)")
             } else {
                 NSPasteboard.general.clearContents()
@@ -1253,7 +1253,7 @@ final class BridgeViewModel {
             let res = try await adbService.openURL(adbBinary: adb, serial: serial, url: raw)
             if res.exitCode == 0 {
                 appendLog(.success, "Opened URL on phone: \(raw)")
-                showFeedback("Opened link on S22 Plus")
+                showFeedback("Opened link on Samsung Galaxy")
             } else {
                 appendLog(.error, res.output)
             }
@@ -1422,10 +1422,10 @@ final class BridgeViewModel {
     private func promptForUSBRecovery(ip: String) async -> Bool {
         await notificationBridge.requestPermissionIfNeeded()
         let content = UNMutableNotificationContent()
-        content.title = "DexBridge can't reach your phone"
-        content.body = "Wireless ADB is off on \(ip) (phone restarted?). Plug the phone in via USB and click OK in DexBridge."
+        content.title = "GalaxDeck can't reach your phone"
+        content.body = "Wireless ADB is off on \(ip) (phone restarted?). Plug the phone in via USB and click OK in GalaxDeck."
         content.sound = .default
-        let request = UNNotificationRequest(identifier: "dexbridge.usb-recovery", content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: "galaxdeck.usb-recovery", content: content, trigger: nil)
         try? await UNUserNotificationCenter.current().add(request)
 
         NSApp.activate()
@@ -1437,13 +1437,13 @@ final class BridgeViewModel {
 
         1. Connect the phone with a USB cable.
         2. Accept "Allow USB debugging" on the phone if asked.
-        3. Click OK. DexBridge will run "adb tcpip \(config.port)", find the phone's address, save it and launch DeX.
+        3. Click OK. GalaxDeck will run "adb tcpip \(config.port)", find the phone's address, save it and launch DeX.
         You can unplug the cable once DeX is open.
         """
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Cancel")
         let response = alert.runModal()
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["dexbridge.usb-recovery"])
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["galaxdeck.usb-recovery"])
         return response == .alertFirstButtonReturn
     }
 
@@ -1778,13 +1778,13 @@ final class BridgeViewModel {
                     timestamp: Date()
                 )
                 self.receivedFromPhone = Array(([item] + self.receivedFromPhone).prefix(10))
-                self.appendLog(.success, "Received from S22 Plus → ~/Downloads/\(url.lastPathComponent)")
+                self.appendLog(.success, "Received from Samsung Galaxy → ~/Downloads/\(url.lastPathComponent)")
                 self.showFeedback("Received \(url.lastPathComponent)")
                 if let img = NSImage(contentsOf: url) {
                     self.screenshotOverlay.show(image: img, fileURL: url)
                 } else {
                     await self.notificationBridge.postMacNotification(
-                        title: "Received from S22 Plus",
+                        title: "Received from Samsung Galaxy",
                         body: url.lastPathComponent,
                         identifier: "binary-drop-\(UUID().uuidString)"
                     )
@@ -1801,7 +1801,7 @@ final class BridgeViewModel {
                 guard let self else { return }
                 let name = self.pendingCompanionOffers.removeValue(forKey: offerId) ?? "file"
                 if success {
-                    self.appendLog(.success, "Phone received \(name) (Download/DexBridge)")
+                    self.appendLog(.success, "Phone received \(name) (Download/GalaxDeck)")
                     self.showFeedback("Sent \(name) to phone")
                 } else {
                     self.appendLog(.error, "Transfer of \(name) to phone failed")
@@ -1856,13 +1856,13 @@ final class BridgeViewModel {
         case "send_file_to_phone":
             if let path = args["local_path"] {
                 await sendFiles([URL(fileURLWithPath: path)])
-                return "Sent \(path) to S22 Plus."
+                return "Sent \(path) to Samsung Galaxy."
             }
             return "Missing local_path"
         case "open_url_on_phone":
             if let url = args["url"], let adb = resolvedAdbPath, let serial = activeSerial {
                 _ = try? await adbService.openURL(adbBinary: adb, serial: serial, url: url)
-                return "Opened \(url) on S22 Plus."
+                return "Opened \(url) on Samsung Galaxy."
             }
             return "Phone not connected or missing url"
         case "toggle_privacy_shield":
@@ -1912,12 +1912,12 @@ final class BridgeViewModel {
         case .sharePayload(let kind, let content, _):
             if kind == "URL", let url = URL(string: content) {
                 NSWorkspace.shared.open(url)
-                showFeedback("Opened link from S22 Plus")
+                showFeedback("Opened link from Samsung Galaxy")
             } else {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(content, forType: .string)
                 lastClipboardChangeCount = NSPasteboard.general.changeCount
-                showFeedback("Copied text from S22 Plus")
+                showFeedback("Copied text from Samsung Galaxy")
             }
         case .macCommand(let command, let argument):
             switch command {
@@ -2119,7 +2119,7 @@ final class BridgeViewModel {
                         self.appendLog(.success, "Auto-copied 2FA code \(otp)")
                     }
                     await self.notificationBridge.postMacNotification(
-                        title: item.title.isEmpty ? "S22 Plus" : item.title,
+                        title: item.title.isEmpty ? "Samsung Galaxy" : item.title,
                         body: item.text,
                         identifier: item.id
                     )
@@ -2240,7 +2240,7 @@ private final class NotificationActionDelegate: NSObject, UNUserNotificationCent
             title: "Reply",
             options: [],
             textInputButtonTitle: "Send",
-            textInputPlaceholder: "Reply on S22 Plus..."
+            textInputPlaceholder: "Reply on Samsung Galaxy..."
         )
         let dismiss = UNNotificationAction(
             identifier: "DISMISS_ACTION",

@@ -116,7 +116,7 @@ object BinaryTransferClient {
 
     /**
      * Pulls a file offered by the Mac over BinaryDropServer (port 47893) without ADB,
-     * saving it into Download/DexBridge via MediaStore (no storage permission needed on API 29+).
+     * saving it into Download/GalaxDeck via MediaStore (no storage permission needed on API 29+).
      */
     fun pullOfferedFile(
         context: Context,
@@ -126,7 +126,7 @@ object BinaryTransferClient {
         fileName: String,
         mimeType: String = "application/octet-stream"
     ): String? = runCatching {
-        val safeName = File(fileName).name.ifBlank { "DexBridge-File" }
+        val safeName = File(fileName).name.ifBlank { "GalaxDeck-File" }
         val headerJson = JSONObject()
             .put("token", token)
             .put("op", "pull")
@@ -154,7 +154,7 @@ object BinaryTransferClient {
                 put(MediaStore.Downloads.MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
                 put(
                     MediaStore.Downloads.RELATIVE_PATH,
-                    "${Environment.DIRECTORY_DOWNLOADS}/DexBridge"
+                    "${Environment.DIRECTORY_DOWNLOADS}/GalaxDeck"
                 )
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
@@ -186,7 +186,7 @@ object BinaryTransferClient {
                     put(MediaStore.Downloads.IS_PENDING, 0)
                 }
                 resolver.update(itemUri, done, null, null)
-                "/sdcard/Download/DexBridge/$safeName"
+                "/sdcard/Download/GalaxDeck/$safeName"
             } catch (t: Throwable) {
                 resolver.delete(itemUri, null, null)
                 throw t

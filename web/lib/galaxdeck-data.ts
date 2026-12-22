@@ -1,3 +1,12 @@
+export const DOWNLOAD_LINKS = {
+  repo: "https://github.com/AimenSayoud/galaxdeck",
+  releases: "https://github.com/AimenSayoud/galaxdeck/releases/latest",
+  macosZip:
+    "https://github.com/AimenSayoud/galaxdeck/releases/latest/download/GalaxDeck-macOS.zip",
+  androidApk:
+    "https://github.com/AimenSayoud/galaxdeck/releases/latest/download/GalaxDeck-Android.apk",
+};
+
 export type BridgeMode = "full" | "no-adb" | "dex";
 
 export interface ModeOption {
@@ -92,12 +101,12 @@ export const BENTO_FEATURES: BentoFeature[] = [
     title: "Bonjour, QR Pairing & USB Recovery",
     subtitle: "Zero-config LAN + One-Tap adb tcpip 5555",
     description:
-      "Scan the Mac QR code or tap a Bonjour peer to link instantly. If your phone restarts and changes IP, DexBridge detects it and offers a one-tap USB tcpip recovery prompt.",
+      "Scan the Mac QR code or tap a Bonjour peer to link instantly. If your phone restarts and changes IP, GalaxDeck detects it and offers a one-tap USB tcpip recovery prompt.",
     modes: ["full", "no-adb", "dex"],
     tag: "Instant Pair",
     accent: "amber",
     highlights: [
-      "Automatic _dexbridge._tcp Bonjour discovery",
+      "Automatic _galaxdeck._tcp Bonjour discovery",
       "QR handshake exchanges host IP & auth token",
       "Guided adb tcpip 5555 recovery on IP change",
     ],
@@ -156,7 +165,7 @@ export const CHANNELS: ChannelRow[] = [
   {
     port: "mDNS",
     name: "Bonjour Discovery",
-    protocol: "_dexbridge._tcp",
+    protocol: "_galaxdeck._tcp",
     purpose: "Zero-IP discovery & QR pairing between macOS and Android",
     noAdb: true,
     modes: ["full", "no-adb", "dex"],
@@ -191,13 +200,13 @@ export const QUICK_START_TABS: QuickStartTab[] = [
     label: "macOS Cockpit",
     steps: [
       {
-        title: "Build & launch DexBridge.app",
-        command: "./scripts/build_app.sh && open build/DexBridge.app",
+        title: "Build & launch GalaxDeck.app",
+        command: "./scripts/build_app.sh && open build/GalaxDeck.app",
         note: "Compiles Swift release binary and bundles scrcpy & adb.",
       },
       {
         title: "Pair over Wi-Fi or QR",
-        command: "# Click 'Show QR' in DexBridge menubar cockpit",
+        command: "# Click 'Show QR' in GalaxDeck menubar cockpit",
         note: "Links Android Companion without typing IP addresses.",
       },
       {
@@ -218,13 +227,13 @@ export const QUICK_START_TABS: QuickStartTab[] = [
       },
       {
         title: "Scan Mac QR or tap Bonjour peer",
-        command: "# Open DexBridge on Galaxy -> Scan Mac QR Code",
+        command: "# Open GalaxDeck on Galaxy -> Scan Mac QR Code",
         note: "Enables instant Files, Clips, Audio & Lock Mac actions.",
       },
       {
         title: "Optional: Enable Wireless ADB",
         command: "adb tcpip 5555",
-        note: "Or let macOS DexBridge prompt you automatically on IP change.",
+        note: "Or let macOS GalaxDeck prompt you automatically on IP change.",
       },
     ],
   },

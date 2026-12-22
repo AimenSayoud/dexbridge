@@ -107,7 +107,7 @@ enum ProcessRunner {
     private static func makeEnvironment(extra: [String: String] = [:]) -> [String: String] {
         var env = ProcessInfo.processInfo.environment
 
-        // Detach children from any agent session DexBridge may have been launched from.
+        // Detach children from any agent session GalaxDeck may have been launched from.
         for key in env.keys where agentEnvPrefixes.contains(where: { key.hasPrefix($0) }) {
             env.removeValue(forKey: key)
         }

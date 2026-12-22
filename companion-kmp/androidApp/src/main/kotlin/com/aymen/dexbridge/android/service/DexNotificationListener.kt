@@ -6,7 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import com.aymen.dexbridge.android.DexBridgeCompanionApp
+import com.aymen.dexbridge.android.GalaxDeckCompanionApp
 import com.aymen.dexbridge.shared.protocol.BridgeMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +30,7 @@ class DexNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        val app = application as DexBridgeCompanionApp
+        val app = application as GalaxDeckCompanionApp
         scope.launch {
             app.bridgeClient.incomingMessages.collect { msg ->
                 if (msg is BridgeMessage.NotificationAction) {
@@ -55,7 +55,7 @@ class DexNotificationListener : NotificationListenerService() {
         }.getOrDefault(sbn.packageName)
 
         if (sbn.notification.category == Notification.CATEGORY_TRANSPORT) {
-            (application as DexBridgeCompanionApp).bridgeClient.send(
+            (application as GalaxDeckCompanionApp).bridgeClient.send(
                 BridgeMessage.NowPlaying(
                     title = title,
                     artist = text,
@@ -83,7 +83,7 @@ class DexNotificationListener : NotificationListenerService() {
         )
 
         _recentNotifications.value = (listOf(event) + _recentNotifications.value).take(25)
-        (application as DexBridgeCompanionApp).bridgeClient.send(event)
+        (application as GalaxDeckCompanionApp).bridgeClient.send(event)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {

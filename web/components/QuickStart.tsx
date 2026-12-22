@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Check, Copy, Terminal } from "lucide-react";
-import { QUICK_START_TABS } from "@/lib/dexbridge-data";
+import { Check, Copy, Download, Laptop, Smartphone, Terminal } from "lucide-react";
+import { DOWNLOAD_LINKS, QUICK_START_TABS } from "@/lib/galaxdeck-data";
 
 export function QuickStart() {
   const [activeTab, setActiveTab] = useState(QUICK_START_TABS[0].id);
@@ -62,6 +62,48 @@ export function QuickStart() {
               );
             })}
           </div>
+        </div>
+
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <a
+            href={DOWNLOAD_LINKS.macosZip}
+            className="flex items-center justify-between rounded-2xl border border-cyan-400/30 bg-cyan-500/10 p-4 transition hover:bg-cyan-500/15"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-400/20 text-cyan-300">
+                <Laptop className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-white">
+                  GalaxDeck for macOS
+                </div>
+                <div className="text-xs text-slate-400">
+                  macOS 15+ · GalaxDeck-macOS.zip
+                </div>
+              </div>
+            </div>
+            <Download className="h-4 w-4 text-cyan-300" />
+          </a>
+
+          <a
+            href={DOWNLOAD_LINKS.androidApk}
+            className="flex items-center justify-between rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-4 transition hover:bg-emerald-500/15"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/20 text-emerald-300">
+                <Smartphone className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-white">
+                  GalaxDeck Android Companion
+                </div>
+                <div className="text-xs text-slate-400">
+                  Android 10+ · GalaxDeck-Android.apk
+                </div>
+              </div>
+            </div>
+            <Download className="h-4 w-4 text-emerald-300" />
+          </a>
         </div>
 
         <div className="mt-6 grid gap-4 md:grid-cols-3">

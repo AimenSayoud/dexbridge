@@ -5,7 +5,7 @@ enum FinderQuickActionService {
     static var workflowURL: URL {
         let servicesDir = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Services", isDirectory: true)
-        return servicesDir.appendingPathComponent("Send to S22 Plus.workflow", isDirectory: true)
+        return servicesDir.appendingPathComponent("Send to Samsung Galaxy.workflow", isDirectory: true)
     }
 
     static var isInstalled: Bool {
@@ -27,7 +27,7 @@ enum FinderQuickActionService {
                     <key>NSMenuItem</key>
                     <dict>
                         <key>default</key>
-                        <string>Send to S22 Plus</string>
+                        <string>Send to Samsung Galaxy</string>
                     </dict>
                     <key>NSMessage</key>
                     <string>runWorkflowAsService</string>
@@ -53,7 +53,7 @@ enum FinderQuickActionService {
         fi
         SERIAL=$("$ADB" devices | awk 'NR>1 && $2=="device" {print $1; exit}')
         if [ -z "$SERIAL" ]; then
-            osascript -e 'display notification "Connect S22 Plus first in DexBridge." with title "Send to S22 Plus"'
+            osascript -e 'display notification "Connect Samsung Galaxy first in GalaxDeck." with title "Send to Samsung Galaxy"'
             exit 1
         fi
         SENT=0
@@ -67,7 +67,7 @@ enum FinderQuickActionService {
                     ;;
             esac
         done
-        osascript -e "display notification \\"Sent $SENT item(s) to /sdcard/Download/\\" with title \\"S22 Plus\\""
+        osascript -e "display notification \\"Sent $SENT item(s) to /sdcard/Download/\\" with title \\"Samsung Galaxy\\""
         """
 
         let escapedScript = script

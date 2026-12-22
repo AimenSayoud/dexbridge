@@ -2,7 +2,7 @@ package com.aymen.dexbridge.android.service
 
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import com.aymen.dexbridge.android.DexBridgeCompanionApp
+import com.aymen.dexbridge.android.GalaxDeckCompanionApp
 import com.aymen.dexbridge.shared.domain.ConnectionState
 
 class DexTileService : TileService() {
@@ -14,7 +14,7 @@ class DexTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val app = application as DexBridgeCompanionApp
+        val app = application as GalaxDeckCompanionApp
         when (app.bridgeClient.connectionState.value) {
             is ConnectionState.Connected, is ConnectionState.Connecting -> {
                 app.bridgeClient.disconnect()
@@ -32,7 +32,7 @@ class DexTileService : TileService() {
 
     private fun updateTileState() {
         val tile = qsTile ?: return
-        val state = (application as DexBridgeCompanionApp).bridgeClient.connectionState.value
+        val state = (application as GalaxDeckCompanionApp).bridgeClient.connectionState.value
         tile.state = when (state) {
             is ConnectionState.Connected, is ConnectionState.Connecting -> Tile.STATE_ACTIVE
             else -> Tile.STATE_INACTIVE

@@ -218,7 +218,7 @@ struct SessionConfig: Codable, Equatable, Sendable {
                 } else {
                     args.append("--new-display=\(width)x\(height)")
                 }
-                args.append("--window-title=\(windowTitleOverride ?? "Samsung DeX (S22 Plus)")")
+                args.append("--window-title=\(windowTitleOverride ?? "Samsung DeX (Samsung Galaxy)")")
                 if flexDisplay {
                     args.append("--flex-display")
                 }
@@ -226,7 +226,7 @@ struct SessionConfig: Codable, Equatable, Sendable {
                     args.append("--no-vd-destroy-content")
                 }
             case .mirrorPhone:
-                args.append("--window-title=\(windowTitleOverride ?? "S22 Plus Mirror")")
+                args.append("--window-title=\(windowTitleOverride ?? "Samsung Galaxy Mirror")")
             case .dexDisplayID:
                 args.append("--display-id=\(dexDisplayID)")
                 args.append("--window-title=\(windowTitleOverride ?? "Samsung DeX")")
@@ -235,7 +235,7 @@ struct SessionConfig: Codable, Equatable, Sendable {
                     "--video-source=camera",
                     "--camera-facing=\(cameraFacing.rawValue)",
                     "--camera-size=1920x1080",
-                    "--window-title=\(windowTitleOverride ?? "S22 Plus Camera")"
+                    "--window-title=\(windowTitleOverride ?? "Samsung Galaxy Camera")"
                 ])
             }
             if let windowOrigin {

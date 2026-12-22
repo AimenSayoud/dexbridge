@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">DexBridge</string>
-    <string name="share_to_mac">Send to Mac (DexBridge)</string>
-    <string name="notification_listener_label">DexBridge Notification Sync</string>
-    <string name="tile_label">DexBridge Mac</string>
+    <string name="app_name">GalaxDeck</string>
+    <string name="share_to_mac">Send to Mac (GalaxDeck)</string>
+    <string name="notification_listener_label">GalaxDeck Notification Sync</string>
+    <string name="tile_label">GalaxDeck Mac</string>
 </resources>

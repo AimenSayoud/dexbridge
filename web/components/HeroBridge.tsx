@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import {
   AudioLines,
+  Download,
   FolderSync,
   Laptop,
   Maximize2,
@@ -13,7 +14,7 @@ import {
   Wifi,
   ZoomIn,
 } from "lucide-react";
-import { BridgeMode, MODE_OPTIONS } from "@/lib/dexbridge-data";
+import { BridgeMode, DOWNLOAD_LINKS, MODE_OPTIONS } from "@/lib/galaxdeck-data";
 
 interface HeroBridgeProps {
   mode: BridgeMode;
@@ -58,6 +59,31 @@ export function HeroBridge({ mode, onModeChange }: HeroBridgeProps) {
           mount phone storage directly in Finder without USB or ADB, and route
           audio across devices over Wi-Fi.
         </motion.p>
+
+        {/* Direct Download CTAs */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.15 }}
+          className="mt-7 flex flex-wrap items-center justify-center gap-3"
+        >
+          <a
+            href={DOWNLOAD_LINKS.macosZip}
+            className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-300 to-sky-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_0_28px_rgba(34,211,238,0.35)] transition hover:brightness-110"
+          >
+            <Laptop className="h-4 w-4" />
+            Download for macOS
+            <Download className="h-3.5 w-3.5 opacity-80" />
+          </a>
+          <a
+            href={DOWNLOAD_LINKS.androidApk}
+            className="inline-flex items-center gap-2 rounded-2xl border border-emerald-400/35 bg-emerald-500/15 px-5 py-3 text-sm font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
+          >
+            <Smartphone className="h-4 w-4" />
+            Download Android APK
+            <Download className="h-3.5 w-3.5 opacity-80" />
+          </a>
+        </motion.div>
 
         {/* Interactive Bridge Mode Switcher */}
         <motion.div
@@ -114,7 +140,7 @@ export function HeroBridge({ mode, onModeChange }: HeroBridgeProps) {
             <div className="flex items-center gap-3">
               <img
                 src="/assets/icon.png"
-                alt="DexBridge macOS Icon"
+                alt="GalaxDeck macOS Icon"
                 className="h-11 w-11 rounded-xl border border-cyan-400/30 object-cover"
               />
               <div>
@@ -198,7 +224,7 @@ export function HeroBridge({ mode, onModeChange }: HeroBridgeProps) {
             <div className="group relative w-full overflow-hidden rounded-2xl border border-white/15 bg-[#060a14] shadow-2xl">
               <img
                 src="/assets/cover.png"
-                alt="DexBridge Workspace Showcase"
+                alt="GalaxDeck Workspace Showcase"
                 className="aspect-[16/9] w-full object-cover transition-transform duration-700 group-hover:scale-[1.02]"
               />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050811]/90 via-transparent to-transparent" />

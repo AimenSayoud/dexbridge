@@ -25,7 +25,7 @@ class BonjourDiscovery(private val context: Context) {
     fun startDiscovery() {
         if (discoveryListener != null) return
 
-        multicastLock = wifiManager.createMulticastLock("DexBridgeNsdLock").apply {
+        multicastLock = wifiManager.createMulticastLock("GalaxDeckNsdLock").apply {
             setReferenceCounted(true)
             runCatching { acquire() }
         }

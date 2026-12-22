@@ -11,10 +11,10 @@ const FAQS = [
   },
   {
     q: "What happens if my phone restarts and gets a new Wi-Fi IP?",
-    a: "DexBridge detects the unreachable ADB endpoint, notifies you, and offers a one-click USB recovery prompt that runs adb tcpip 5555 and saves the refreshed wireless address automatically.",
+    a: "GalaxDeck detects the unreachable ADB endpoint, notifies you, and offers a one-click USB recovery prompt that runs adb tcpip 5555 and saves the refreshed wireless address automatically.",
   },
   {
-    q: "Why does DexBridge use scrcpy 5.1 with --flex-display and H.265?",
+    q: "Why does GalaxDeck use scrcpy 5.1 with --flex-display and H.265?",
     a: "On One UI 8, --flex-display resizes the virtual DeX display dynamically when you resize the macOS window without restarting the stream, while 1920x1080/160 at 60 FPS H.265 prevents encoder throttling.",
   },
   {

@@ -336,7 +336,7 @@ private fun HeaderBar(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = "DexBridge",
+            text = "GalaxDeck",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = Color.White,

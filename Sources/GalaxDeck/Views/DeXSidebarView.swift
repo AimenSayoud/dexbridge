@@ -162,7 +162,7 @@ struct DeXSidebarView: View {
                             NSApp.activate(ignoringOtherApps: true)
                             openWindow(id: "phone-files")
                         }
-                        miniRailIcon("square.and.arrow.up", help: "Send File or APK to S22 Plus") {
+                        miniRailIcon("square.and.arrow.up", help: "Send File or APK to Samsung Galaxy") {
                             viewModel.pickAndSendFiles()
                         }
                     }

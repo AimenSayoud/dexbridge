@@ -4,7 +4,7 @@ import Network
 /// Raw TCP server on port 47896 streaming Mac PCM audio to the Android companion
 /// without needing ADB or scrcpy.
 final class AudioBridgeServer: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "com.aymen.dexbridge.audio-server")
+    private let queue = DispatchQueue(label: "com.aymen.galaxdeck.audio-server")
     private var listener: NWListener?
     private var sessions: [ObjectIdentifier: AudioClientSession] = [:]
 

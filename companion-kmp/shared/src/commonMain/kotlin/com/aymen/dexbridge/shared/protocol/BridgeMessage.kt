@@ -205,6 +205,6 @@ sealed interface BridgeMessage {
     companion object {
         const val PROTOCOL_VERSION = 1
         const val DEFAULT_PORT = 47892
-        const val MDNS_SERVICE_TYPE = "_dexbridge._tcp."
+        const val MDNS_SERVICE_TYPE = "_galaxdeck._tcp."
     }
 }

@@ -9,7 +9,7 @@ import android.os.Process
 import android.util.Log
 import kotlin.math.roundToInt
 
-private const val TAG = "DexBridgeAudioSink"
+private const val TAG = "GalaxDeckAudioSink"
 
 class AudioTrackSink(
     private val sampleRate: Int,

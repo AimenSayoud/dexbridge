@@ -7,7 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
-import com.aymen.dexbridge.android.DexBridgeCompanionApp
+import com.aymen.dexbridge.android.GalaxDeckCompanionApp
 import com.aymen.dexbridge.shared.protocol.BridgeMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -31,7 +31,7 @@ class ShareReceiverActivity : Activity() {
                     content = sharedText,
                     title = subject
                 )
-                val sent = (application as DexBridgeCompanionApp).bridgeClient.send(payload)
+                val sent = (application as GalaxDeckCompanionApp).bridgeClient.send(payload)
                 Toast.makeText(
                     this,
                     if (sent) "Sent to Mac" else "Pair with Mac first",
@@ -53,17 +53,17 @@ class ShareReceiverActivity : Activity() {
             return
         }
 
-        val prefs = getSharedPreferences("dexbridge_pairing", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences("galaxdeck_pairing", Context.MODE_PRIVATE)
         val host = prefs.getString("host", null)
         val token = prefs.getString("token", null)
         if (host.isNullOrBlank() || token.isNullOrBlank()) {
-            Toast.makeText(this, "Scan Mac QR in DexBridge first", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Scan Mac QR in GalaxDeck first", Toast.LENGTH_SHORT).show()
             finish()
             return
         }
 
         Toast.makeText(this, "Sending ${uris.size} file(s) to Mac...", Toast.LENGTH_SHORT).show()
-        val app = application as DexBridgeCompanionApp
+        val app = application as GalaxDeckCompanionApp
         app.appScope.launch(Dispatchers.IO) {
             var successCount = 0
             for (uri in uris) {

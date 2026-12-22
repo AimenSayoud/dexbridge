@@ -36,7 +36,7 @@ enum WindowTrackerService {
             let name = (info[kCGWindowName as String] as? String) ?? ""
             let rect = CGRect(x: x, y: y, width: w, height: h)
 
-            if name.contains("Samsung DeX") || name.contains("S22 Plus") {
+            if name.contains("Samsung DeX") || name.contains("Samsung Galaxy") {
                 bestBounds = rect
                 bestOnScreen = isOnScreen
                 break

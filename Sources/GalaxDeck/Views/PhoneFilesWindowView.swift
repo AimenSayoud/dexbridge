@@ -87,7 +87,7 @@ struct PhoneFilesWindowView: View {
                 ContentUnavailableView(
                     "Phone Not Connected",
                     systemImage: "wifi.slash",
-                    description: Text("Connect your S22 Plus in DexBridge to browse and transfer files.")
+                    description: Text("Connect your Samsung Galaxy in GalaxDeck to browse and transfer files.")
                 )
             } else if viewModel.isLoadingFiles {
                 Spacer()
@@ -169,7 +169,7 @@ struct PhoneFilesWindowView: View {
             }
             .controlSize(.small)
             .disabled(viewModel.activeSerial == nil)
-            .help("Mount S22 Plus in Finder sidebar (WebDAV)")
+            .help("Mount Samsung Galaxy in Finder sidebar (WebDAV)")
 
             Button {
                 newFolderName = ""

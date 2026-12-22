@@ -14,7 +14,7 @@ import android.provider.Settings
 import java.io.File
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.aymen.dexbridge.android.DexBridgeCompanionApp
+import com.aymen.dexbridge.android.GalaxDeckCompanionApp
 import com.aymen.dexbridge.android.service.BridgeForegroundService
 import com.aymen.dexbridge.android.service.DexNotificationListener
 import com.aymen.dexbridge.android.share.BinaryTransferClient
@@ -86,7 +86,7 @@ data class ReceivedFromMacEntry(
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val app = application as DexBridgeCompanionApp
+    private val app = application as GalaxDeckCompanionApp
 
     val connectionState: StateFlow<ConnectionState> = app.bridgeClient.connectionState
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConnectionState.Disconnected)
@@ -94,7 +94,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val discoveredHosts: StateFlow<List<DiscoveredMacHost>> = app.bonjourDiscovery.discoveredHosts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private val prefs = app.getSharedPreferences("dexbridge_pairing", Context.MODE_PRIVATE)
+    private val prefs = app.getSharedPreferences("galaxdeck_pairing", Context.MODE_PRIVATE)
     private val _notificationAccessGranted = MutableStateFlow(false)
     val notificationAccessGranted: StateFlow<Boolean> = _notificationAccessGranted.asStateFlow()
 
@@ -218,8 +218,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun handleScannedQrUri(rawValue: String) {
         val uri = runCatching { Uri.parse(rawValue.trim()) }.getOrNull()
-        if (uri == null || uri.scheme != "dexbridge" || uri.host != "pair") {
-            _scanStatusMessage.value = "Invalid DexBridge QR code"
+        if (uri == null || uri.scheme != "galaxdeck" || uri.host != "pair") {
+            _scanStatusMessage.value = "Invalid GalaxDeck QR code"
             return
         }
         val host = uri.getQueryParameter("h")?.trim().orEmpty()
