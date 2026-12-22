@@ -80,7 +80,7 @@ const jsonLd = {
   "@type": "SoftwareApplication",
   name: "GalaxDeck",
   applicationCategory: "UtilitiesApplication",
-  operatingSystem: "macOS 15+, Android 10+",
+  operatingSystem: "macOS 14+, Android 10+",
   softwareVersion: "1.0.2",
   url: SITE_URL,
   downloadUrl:

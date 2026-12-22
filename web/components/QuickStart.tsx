@@ -78,7 +78,7 @@ export function QuickStart() {
                   GalaxDeck for macOS
                 </div>
                 <div className="text-xs text-slate-400">
-                  macOS 15+ · GalaxDeck-macOS.zip
+                  macOS (Apple Silicon &amp; Intel) · GalaxDeck-macOS.zip
                 </div>
               </div>
             </div>

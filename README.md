@@ -14,7 +14,7 @@ Stream One UI 8+ Samsung DeX at 60 FPS on Mac, mount phone storage in Finder wit
 
 <p>
   <a href="https://github.com/AimenSayoud/galaxdeck/releases/latest/download/GalaxDeck-macOS.zip">
-    <img src="https://img.shields.io/badge/Download_for_macOS-15%2B_(ZIP)-0ea5e9?style=for-the-badge&logo=apple&logoColor=white" alt="Download GalaxDeck for macOS" />
+    <img src="https://img.shields.io/badge/Download_for_macOS-(ZIP)-0ea5e9?style=for-the-badge&logo=apple&logoColor=white" alt="Download GalaxDeck for macOS" />
   </a>
   <a href="https://github.com/AimenSayoud/galaxdeck/releases/latest/download/GalaxDeck-Android.apk">
     <img src="https://img.shields.io/badge/Download_for_Android-10%2B_(APK)-16a34a?style=for-the-badge&logo=android&logoColor=white" alt="Download GalaxDeck Android APK" />
@@ -26,7 +26,7 @@ Stream One UI 8+ Samsung DeX at 60 FPS on Mac, mount phone storage in Finder wit
 
 [All Releases & Checksums](https://github.com/AimenSayoud/galaxdeck/releases/latest) · [Quick Start](#quick-start) · [Architecture](#architecture-and-network-channels)
 
-![macOS 15+](https://img.shields.io/badge/macOS-15%2B-0f172a?style=flat-square)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-0f172a?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-166534?style=flat-square)
 ![One UI 8 DeX](https://img.shields.io/badge/Samsung%20DeX-One%20UI%208%2B-1d4ed8?style=flat-square)
 ![Swift 6](https://img.shields.io/badge/Swift-6%20%2F%20SwiftUI-c2410c?style=flat-square)
@@ -86,7 +86,7 @@ Even when no USB cable is attached and ADB is disabled:
 
 ## Requirements
 
-- **Mac**: macOS 15+ (Apple Silicon or Intel), Homebrew packages `android-platform-tools` and `scrcpy` (`5.1+` recommended for `--flex-display`).
+- **Mac**: macOS 14+ (Apple Silicon or Intel), Homebrew packages `android-platform-tools` and `scrcpy` (`5.1+` recommended for `--flex-display`).
 - **Android**: Android 10+ (API 29+). Samsung Galaxy with One UI / Samsung DeX is required for DeX desktop mode; all continuity features (file transfer, audio, notifications, trackpad) work on standard Android devices.
 
 ---
