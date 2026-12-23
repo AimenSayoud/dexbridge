@@ -238,22 +238,6 @@ struct DeXSidebarView: View {
                             viewModel.pullPhoneAppToDex()
                         }
                     }
-
-                    if !viewModel.runningDexApps.isEmpty {
-                        Divider().overlay(DexTheme.border).frame(width: 30).padding(.vertical, 1)
-
-                        let apps = viewModel.runningDexApps
-                        ForEach(Array(stride(from: 0, to: apps.count, by: 2)), id: \.self) { idx in
-                            HStack(spacing: 4) {
-                                runningAppTile(apps[idx])
-                                if idx + 1 < apps.count {
-                                    runningAppTile(apps[idx + 1])
-                                } else {
-                                    Color.clear.frame(width: 23, height: 26)
-                                }
-                            }
-                        }
-                    }
                 }
                 .padding(.vertical, 2)
             }
@@ -299,50 +283,6 @@ struct DeXSidebarView: View {
             .padding(.bottom, 6)
 
             Divider().overlay(DexTheme.borderSubtle)
-
-            if !viewModel.runningDexApps.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(viewModel.runningDexApps) { app in
-                            HStack(spacing: 5) {
-                                Circle()
-                                    .fill(app.isVisible ? DexTheme.emerald : Color.white.opacity(0.28))
-                                    .frame(width: 6, height: 6)
-                                Button {
-                                    viewModel.focusDexApp(app)
-                                } label: {
-                                    Text(app.displayName)
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(.white.opacity(app.isVisible ? 1.0 : 0.78))
-                                }
-                                .buttonStyle(.plain)
-                                Button {
-                                    viewModel.closeDexApp(app)
-                                } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 8.5, weight: .bold))
-                                        .foregroundStyle(.white.opacity(0.55))
-                                }
-                                .buttonStyle(.plain)
-                                .help("Close \(app.displayName)")
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(
-                                app.isVisible ? DexTheme.cyan.opacity(0.18) : DexTheme.surfaceElevated.opacity(0.75),
-                                in: Capsule()
-                            )
-                            .overlay(
-                                Capsule()
-                                    .stroke(app.isVisible ? DexTheme.cyan.opacity(0.55) : DexTheme.borderSubtle, lineWidth: 1)
-                            )
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                }
-                Divider().overlay(DexTheme.borderSubtle)
-            }
 
             ScrollView {
                 PopoverView(viewModel: viewModel)
@@ -407,46 +347,5 @@ struct DeXSidebarView: View {
         }
         .buttonStyle(.plain)
         .help(help)
-    }
-
-    private func runningAppTile(_ app: RunningDexApp) -> some View {
-        Button {
-            viewModel.focusDexApp(app)
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                Group {
-                    if let symbol = app.symbolName {
-                        Image(systemName: symbol)
-                            .font(.system(size: 10.5, weight: .semibold))
-                    } else {
-                        Text(app.shortBadge)
-                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                    }
-                }
-                .foregroundStyle(app.isVisible ? DexTheme.cyan : .white.opacity(0.85))
-                .frame(width: 23, height: 26)
-                .background(
-                    app.isVisible ? DexTheme.cyan.opacity(0.20) : DexTheme.surfaceElevated.opacity(0.72),
-                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .stroke(app.isVisible ? DexTheme.cyan.opacity(0.65) : DexTheme.borderSubtle, lineWidth: 1)
-                )
-
-                if app.isVisible {
-                    Circle()
-                        .fill(DexTheme.emerald)
-                        .frame(width: 5, height: 5)
-                        .offset(x: -2, y: 2)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .help("\(app.displayName) (Click to focus · Right-click to close)")
-        .contextMenu {
-            Button("Focus \(app.displayName)") { viewModel.focusDexApp(app) }
-            Button("Close \(app.displayName)", role: .destructive) { viewModel.closeDexApp(app) }
-        }
     }
 }

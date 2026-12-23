@@ -51,7 +51,6 @@ final class BridgeViewModel {
     var receivedFromPhone: [ReceivedPhoneFile] = []
     var finderQuickActionInstalled: Bool = FinderQuickActionService.isInstalled
     var openAppNames: [String: String] = [:]
-    var runningDexApps: [RunningDexApp] = []
     var activeAppWindowCount: Int { appProcesses.count }
 
     var availableDisplayNames: [String] {
@@ -646,7 +645,6 @@ final class BridgeViewModel {
         }
         appProcesses.removeAll()
         openAppNames.removeAll()
-        runningDexApps.removeAll()
 
         if let adb = resolvedAdbPath, let serial = activeSerial {
             Task {
@@ -975,40 +973,6 @@ final class BridgeViewModel {
         Task {
             let ok = await adbService.pullPhoneAppToDex(adbBinary: adb, serial: serial)
             self.showFeedback(ok ? "Pulled phone app to DeX" : "No phone app to pull")
-            if ok { await self.refreshRunningDexApps(adbBinary: adb, serial: serial) }
-        }
-    }
-
-    func refreshRunningDexApps(adbBinary: String? = nil, serial: String? = nil) async {
-        guard let adb = adbBinary ?? resolvedAdbPath,
-              let ser = serial ?? activeSerial else {
-            runningDexApps = []
-            return
-        }
-        let tasks = await adbService.inspectDisplayTasks(adbBinary: adb, serial: ser)
-        if let did = tasks.dexDisplayID {
-            cachedDexDisplayID = did
-        }
-        if runningDexApps != tasks.dexRunningApps {
-            runningDexApps = tasks.dexRunningApps
-        }
-    }
-
-    func focusDexApp(_ app: RunningDexApp) {
-        guard let adb = resolvedAdbPath, let serial = activeSerial else { return }
-        Task {
-            _ = await adbService.focusDexApp(adbBinary: adb, serial: serial, app: app, displayID: cachedDexDisplayID)
-            try? await Task.sleep(for: .milliseconds(250))
-            await self.refreshRunningDexApps(adbBinary: adb, serial: serial)
-        }
-    }
-
-    func closeDexApp(_ app: RunningDexApp) {
-        guard let adb = resolvedAdbPath, let serial = activeSerial else { return }
-        Task {
-            _ = await adbService.closeDexApp(adbBinary: adb, serial: serial, app: app)
-            try? await Task.sleep(for: .milliseconds(250))
-            await self.refreshRunningDexApps(adbBinary: adb, serial: serial)
         }
     }
 
@@ -1616,7 +1580,6 @@ final class BridgeViewModel {
                         self.sidebarSyncTask = nil
                         self.sidebarController.close()
                         self.scrollZoomService.stop()
-                        self.runningDexApps.removeAll()
 
                         if self.userInitiatedStop || code == 0 || code == 15 {
                             self.appendLog(.info, "scrcpy exited cleanly (code \(code)).")
@@ -1711,14 +1674,16 @@ final class BridgeViewModel {
                 if !self.config.showDockedSidebar {
                     self.sidebarController.hide()
                 } else {
-                    let frame = WindowTrackerService.mainWindowFrame(forPID: pid)
+                    let frame = await Task.detached(priority: .utility) {
+                        WindowTrackerService.mainWindowFrame(forPID: pid)
+                    }.value
                     self.sidebarController.update(
                         dexWindow: frame,
                         dexPID: pid,
                         hiddenByPrivacy: self.isPrivacyShieldOn
                     )
                 }
-                try? await Task.sleep(for: .milliseconds(450))
+                try? await Task.sleep(for: .milliseconds(1000))
             }
         }
     }
@@ -2019,20 +1984,25 @@ final class BridgeViewModel {
             while !Task.isCancelled {
                 guard let self else { return }
                 let hasCompanion = self.companionDeviceName != nil
+                let checkCalls = self.config.autoPauseMacMedia
+                let checkPing = self.config.autoBitrateGuard
+
                 async let infoTask: PhoneTelemetry? = hasCompanion
                     ? self.telemetry
                     : self.adbService.fetchBatteryTelemetry(adbBinary: adbBinary, serial: serial)
-                async let pingTask = self.adbService.measureLatencyMs(ip: self.effectiveTargetIP)
-                async let callTask = self.adbService.isPhoneCallOrMediaActive(adbBinary: adbBinary, serial: serial)
-                async let appsTask: Void = self.refreshRunningDexApps(adbBinary: adbBinary, serial: serial)
+                async let pingTask: Int? = checkPing
+                    ? self.adbService.measureLatencyMs(ip: self.effectiveTargetIP)
+                    : nil
+                async let callTask: Bool = checkCalls
+                    ? self.adbService.isPhoneCallOrMediaActive(adbBinary: adbBinary, serial: serial)
+                    : false
 
                 let info = await infoTask
                 let ping = await pingTask
                 let callActive = await callTask
-                _ = await appsTask
 
-                self.telemetry = info
-                self.latencyMs = ping
+                if self.telemetry != info { self.telemetry = info }
+                if self.latencyMs != ping { self.latencyMs = ping }
 
                 // Update session data counter
                 if let start = self.sessionStartBytes,
@@ -2041,11 +2011,14 @@ final class BridgeViewModel {
                    now.txBytes >= start.txBytes {
                     let rx = ByteCountFormatter.string(fromByteCount: Int64(now.rxBytes - start.rxBytes), countStyle: .file)
                     let tx = ByteCountFormatter.string(fromByteCount: Int64(now.txBytes - start.txBytes), countStyle: .file)
-                    self.sessionDataText = "↓ \(rx) · ↑ \(tx)"
+                    let nextText = "↓ \(rx) · ↑ \(tx)"
+                    if self.sessionDataText != nextText {
+                        self.sessionDataText = nextText
+                    }
                 }
 
                 // Smart Rule: Auto-Pause Mac Media on incoming/active phone call
-                if self.config.autoPauseMacMedia && callActive && !self.wasPhoneCallActive {
+                if checkCalls && callActive && !self.wasPhoneCallActive {
                     await SystemMonitorService.pauseMacMediaIfPlaying()
                     self.appendLog(.info, "Phone call detected — paused Mac media.")
                 }
@@ -2064,7 +2037,7 @@ final class BridgeViewModel {
                 }
 
                 // Adaptive Hotspot Bitrate Guard (warn only — never overwrite saved bitrate)
-                if self.config.autoBitrateGuard, let ping {
+                if checkPing, let ping {
                     if ping > 80 {
                         self.highLatencyStreak += 1
                         if self.highLatencyStreak >= 3 {
@@ -2078,7 +2051,7 @@ final class BridgeViewModel {
                 }
 
                 // Mac -> Phone Now Playing sync
-                if self.companionDeviceName != nil, let macTrack = await SystemMonitorService.readMacNowPlaying() {
+                if hasCompanion, let macTrack = await SystemMonitorService.readMacNowPlaying() {
                     if self.nowPlaying != macTrack {
                         self.nowPlaying = macTrack
                         self.companionServer.sendNowPlaying(
@@ -2090,42 +2063,18 @@ final class BridgeViewModel {
                     }
                 }
 
-                try? await Task.sleep(for: .seconds(8))
+                try? await Task.sleep(for: .seconds(20))
             }
         }
     }
 
     private func startNotificationPolling(adbBinary: String, serial: String) {
+        // Disabled periodic `adb shell dumpsys notification --noredact` polling:
+        // dumping NotificationManagerService over Wi-Fi ADB stalls Android's system_server
+        // and starves scrcpy's video stream. Use the zero-overhead Android Companion WebSocket
+        // for real-time notification mirroring and 2FA OTP autofill instead.
         notificationTask?.cancel()
-        guard config.mirrorNotifications else { return }
-        notificationTask = Task { [weak self] in
-            guard let self else { return }
-            await self.notificationBridge.reset()
-            await self.notificationBridge.requestPermissionIfNeeded()
-
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(4))
-                guard !Task.isCancelled,
-                      self.config.mirrorNotifications,
-                      !self.isPrivacyShieldOn,
-                      self.companionDeviceName == nil else { continue }
-                let items = await self.notificationBridge.pollNewNotifications(adbBinary: adbBinary, serial: serial)
-                for item in items {
-                    if let otp = item.otpCode, self.config.autoCopyOTP {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(otp, forType: .string)
-                        self.lastClipboardChangeCount = NSPasteboard.general.changeCount
-                        self.showFeedback("Copied 2FA code \(otp) from phone")
-                        self.appendLog(.success, "Auto-copied 2FA code \(otp)")
-                    }
-                    await self.notificationBridge.postMacNotification(
-                        title: item.title.isEmpty ? "Samsung Galaxy" : item.title,
-                        body: item.text,
-                        identifier: item.id
-                    )
-                }
-            }
-        }
+        notificationTask = nil
     }
 
     private func startClipboardMonitor() {

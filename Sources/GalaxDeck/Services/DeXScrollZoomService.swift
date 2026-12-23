@@ -12,6 +12,8 @@ final class DeXScrollZoomService: @unchecked Sendable {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var targetPID: Int32 = 0
+    private var isTargetFrontmost: Bool = false
+    private var workspaceObserver: NSObjectProtocol?
     private var lastZoomTime: TimeInterval = 0
     var onZoom: (@Sendable (Bool) -> Void)?
 
@@ -20,10 +22,25 @@ final class DeXScrollZoomService: @unchecked Sendable {
     @discardableResult
     func start(forPID pid: Int32) -> Bool {
         stop()
+        let initialFrontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
         lock.lock()
         targetPID = pid
+        isTargetFrontmost = initialFrontmost
         lastZoomTime = 0
         lock.unlock()
+
+        workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let self else { return }
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let active = (app?.processIdentifier == pid)
+            self.lock.lock()
+            self.isTargetFrontmost = active
+            self.lock.unlock()
+        }
 
         let mask = CGEventMask(1 << CGEventType.scrollWheel.rawValue)
         let selfPtr = Unmanaged.passUnretained(self).toOpaque()
@@ -54,12 +71,17 @@ final class DeXScrollZoomService: @unchecked Sendable {
     }
 
     func stop() {
+        if let obs = workspaceObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(obs)
+            workspaceObserver = nil
+        }
         lock.lock()
         let tap = eventTap
         let source = runLoopSource
         eventTap = nil
         runLoopSource = nil
         targetPID = 0
+        isTargetFrontmost = false
         lock.unlock()
 
         if let tap {
@@ -92,8 +114,10 @@ final class DeXScrollZoomService: @unchecked Sendable {
             return Unmanaged.passUnretained(event)
         }
 
-        let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        guard frontPID == pid else { return Unmanaged.passUnretained(event) }
+        lock.lock()
+        let frontmost = isTargetFrontmost
+        lock.unlock()
+        guard frontmost else { return Unmanaged.passUnretained(event) }
 
         let deltaY = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
         let lineDelta = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)

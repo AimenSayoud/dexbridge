@@ -38,10 +38,16 @@ final class DeXSidebarController {
         }
 
         ensurePanel()
-        lastDexFrame = dexWindow.cocoaFrame
-        lastIsFullscreen = dexWindow.isFullscreen
-        positionPanel(relativeTo: dexWindow.cocoaFrame, isFullscreen: dexWindow.isFullscreen, animated: false)
+        let frameChanged = (lastDexFrame != dexWindow.cocoaFrame) || (lastIsFullscreen != dexWindow.isFullscreen)
+        if frameChanged {
+            lastDexFrame = dexWindow.cocoaFrame
+            lastIsFullscreen = dexWindow.isFullscreen
+            positionPanel(relativeTo: dexWindow.cocoaFrame, isFullscreen: dexWindow.isFullscreen, animated: false)
+        }
         if panel?.isVisible == false {
+            if !frameChanged {
+                positionPanel(relativeTo: dexWindow.cocoaFrame, isFullscreen: dexWindow.isFullscreen, animated: false)
+            }
             panel?.orderFrontRegardless()
         }
     }
