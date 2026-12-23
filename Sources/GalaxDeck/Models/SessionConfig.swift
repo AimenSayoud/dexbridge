@@ -321,7 +321,7 @@ struct SessionConfig: Codable, Equatable, Sendable {
         ])
         if autoTransportProfile && isWireless && displayMode != .camera {
             args.append("--video-buffer=0")
-            args.append("--codec-options=i-frame-interval=1")
+            args.append("--video-codec-options=i-frame-interval=1")
         }
         return args
     }
