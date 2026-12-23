@@ -34,6 +34,7 @@ enum AudioRoute: String, Codable, CaseIterable, Identifiable, Sendable {
 enum VideoCodec: String, Codable, CaseIterable, Identifiable, Sendable {
     case h264 = "h264"
     case h265 = "h265"
+    case av1 = "av1"
 
     var id: String { rawValue }
 
@@ -41,6 +42,7 @@ enum VideoCodec: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .h264: return "H.264 (Best for Intel)"
         case .h265: return "H.265 (HEVC)"
+        case .av1: return "AV1 (Sharpest / Newest)"
         }
     }
 }
@@ -103,6 +105,7 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var flexDisplayEnabled: Bool? = true
     var keepVDAppsOnCloseEnabled: Bool? = false
     var desktopMouseBindingsEnabled: Bool? = true
+    var borderlessWindowEnabled: Bool? = false
     var androidPointerSpeedValue: Int? = 0
     var androidScrollSpeedValue: Int? = 3
     var targetDisplayName: String = "Auto"
@@ -115,6 +118,11 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var keepVirtualDisplayAppsOnClose: Bool {
         get { keepVDAppsOnCloseEnabled ?? false }
         set { keepVDAppsOnCloseEnabled = newValue }
+    }
+
+    var borderlessWindow: Bool {
+        get { borderlessWindowEnabled ?? false }
+        set { borderlessWindowEnabled = newValue }
     }
 
     var desktopMouseBindings: Bool {
@@ -139,8 +147,8 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var mirrorNotifications: Bool = true
     var autoCopyOTP: Bool = true
     var autoThermalGuard: Bool = true
-    var autoBitrateGuard: Bool = true
-    var autoPauseMacMedia: Bool = true
+    var autoBitrateGuard: Bool = false
+    var autoPauseMacMedia: Bool = false
     var showDockedSidebar: Bool = true
     var enableMCPServer: Bool = true
     var enableWebDAVMount: Bool = true
@@ -244,6 +252,8 @@ struct SessionConfig: Codable, Equatable, Sendable {
             }
             if fullscreen {
                 args.append("--fullscreen")
+            } else if borderlessWindow {
+                args.append("--window-borderless")
             }
         }
 
@@ -271,11 +281,11 @@ struct SessionConfig: Codable, Equatable, Sendable {
 
         switch audioRoute {
         case .mac:
-            break
+            args.append("--audio-buffer=30")
         case .phone:
             args.append("--no-audio")
         case .both:
-            args.append(contentsOf: ["--audio-source=playback", "--audio-dup"])
+            args.append(contentsOf: ["--audio-source=playback", "--audio-dup", "--audio-buffer=30"])
         }
 
         if let recordFileURL {
@@ -284,6 +294,7 @@ struct SessionConfig: Codable, Equatable, Sendable {
 
         let chosenBitrate = effectiveBitrateMbps ?? bitrateMbps
         args.append(contentsOf: [
+            "--render-driver=metal",
             "--video-codec=\(codec.rawValue)",
             "-b\(chosenBitrate)M",
             "--max-fps=\(maxFPS)"

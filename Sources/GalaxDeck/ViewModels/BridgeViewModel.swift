@@ -1969,7 +1969,7 @@ final class BridgeViewModel {
                 guard let self, self.companionDeviceName != nil else { return }
                 let snap = SystemMonitorService.readMacTelemetry()
                 self.companionServer.sendMacTelemetry(snap)
-                try? await Task.sleep(for: .seconds(5))
+                try? await Task.sleep(for: .seconds(10))
             }
         }
     }
@@ -2081,8 +2081,9 @@ final class BridgeViewModel {
         clipboardTask?.cancel()
         clipboardTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1.5))
-                guard let self else { return }
+                try? await Task.sleep(for: .seconds(3))
+                guard let self,
+                      self.activeSerial != nil || self.companionDeviceName != nil else { continue }
                 let count = NSPasteboard.general.changeCount
                 if count != self.lastClipboardChangeCount {
                     self.lastClipboardChangeCount = count

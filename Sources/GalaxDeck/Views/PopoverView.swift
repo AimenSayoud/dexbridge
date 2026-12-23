@@ -278,6 +278,35 @@ struct PopoverView: View {
                         }
 
                         Menu {
+                            ForEach(viewModel.config.pinnedApps) { app in
+                                Button("Pop Out \(app.name)") {
+                                    viewModel.launchPinnedApp(app)
+                                }
+                            }
+                            Divider()
+                            Button("Mini Sidecar Window") {
+                                viewModel.launchMiniSidecar()
+                            }
+                        } label: {
+                            VStack(spacing: 5) {
+                                Image(systemName: "macwindow.badge.plus")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.9))
+                                Text("Pop Out")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.85))
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 54)
+                            .background(DexTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(DexTheme.borderSubtle, lineWidth: 1))
+                        }
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .disabled(viewModel.activeSerial == nil)
+                        .opacity(viewModel.activeSerial == nil ? 0.45 : 1)
+                        .frame(maxWidth: .infinity)
+
+                        Menu {
                             Button("Push Mac Clipboard → Phone") {
                                 viewModel.pushClipboardToPhone()
                             }
@@ -679,6 +708,33 @@ struct PopoverView: View {
                                 set: { viewModel.config.dpi = $0; viewModel.config.preset = .custom }
                             ))
                         }
+
+                        HStack(spacing: 6) {
+                            Text("Scale")
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.6))
+                            Spacer()
+                            ForEach([160, 200, 240, 320], id: \.self) { dpiVal in
+                                Button("\(dpiVal)") {
+                                    viewModel.config.dpi = dpiVal
+                                    viewModel.config.preset = .custom
+                                }
+                                .buttonStyle(.plain)
+                                .font(.caption2.monospacedDigit().weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(
+                                    viewModel.config.dpi == dpiVal ? DexTheme.cyan.opacity(0.24) : DexTheme.surfaceElevated,
+                                    in: Capsule()
+                                )
+                                .overlay(
+                                    Capsule().stroke(
+                                        viewModel.config.dpi == dpiVal ? DexTheme.cyan : DexTheme.borderSubtle,
+                                        lineWidth: 1
+                                    )
+                                )
+                            }
+                        }
                     } else if viewModel.config.displayMode == .camera {
                         HStack {
                             Text("Camera")
@@ -795,6 +851,12 @@ struct PopoverView: View {
                             icon: "square.stack.3d.up",
                             isOn: $viewModel.config.keepVirtualDisplayAppsOnClose,
                             isDisabled: viewModel.config.displayMode != .virtualDesktop
+                        )
+                        DexToggleChip(
+                            title: "Borderless",
+                            icon: "rectangle.dashed",
+                            isOn: $viewModel.config.borderlessWindow,
+                            isDisabled: viewModel.config.displayMode == .camera
                         )
                     }
 
