@@ -88,6 +88,7 @@ final class BridgeViewModel {
     private var hadAudioClient = false
     private let dropFolderWatcher = DropFolderWatcher()
     private let remoteTunnelService = RemoteTunnelService()
+    private let autoFitWatcher = DeXAutoFitWatcher()
     private var webcamProcess: SupervisedProcess?
     private var voiceMemoProcess: SupervisedProcess?
     private var voiceMemoURL: URL?
@@ -641,6 +642,7 @@ final class BridgeViewModel {
         sidebarSyncTask = nil
         sidebarController.close()
         scrollZoomService.stop()
+        autoFitWatcher.stop()
 
         if let proc = scrcpyProcess {
             appendLog(.info, "Stopping scrcpy session...")
@@ -1597,6 +1599,7 @@ final class BridgeViewModel {
                         self.sidebarSyncTask = nil
                         self.sidebarController.close()
                         self.scrollZoomService.stop()
+                        self.autoFitWatcher.stop()
                         self.isAccessibilityMissingForZoom = false
 
                         if self.userInitiatedStop || code == 0 || code == 15 {
@@ -1638,6 +1641,21 @@ final class BridgeViewModel {
             isAccessibilityMissingForZoom = !scrollStarted
             if !scrollStarted {
                 appendLog(.warning, "Ctrl+Scroll zoom needs Accessibility permission (use the sidebar 🔍+/🔍- buttons anytime).")
+            }
+            if config.autoFitDexWindows, let adb = resolvedAdbPath {
+                autoFitWatcher.onAppDisplayed = { [weak self] pkg in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.config.autoFitDexWindows,
+                              let adbBin = self.resolvedAdbPath,
+                              let ser = self.activeSerial else { return }
+                        try? await Task.sleep(for: .milliseconds(250))
+                        let fitted = await self.adbService.fitDexTaskIfOverflowing(adbBinary: adbBin, serial: ser)
+                        if fitted {
+                            self.appendLog(.info, "Auto-fitted oversized DeX window (\(pkg))")
+                        }
+                    }
+                }
+                autoFitWatcher.start(adbBinary: adb, serial: serial)
             }
             if useDeskModePlacement, startAppPackage == nil {
                 Task { @MainActor [weak self] in

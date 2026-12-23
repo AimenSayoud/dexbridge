@@ -238,6 +238,19 @@ struct DeXSidebarView: View {
                             viewModel.pullPhoneAppToDex()
                         }
                     }
+
+                    HStack(spacing: 4) {
+                        miniRailIcon("viewfinder", tint: DexTheme.emerald, help: "Fit & Center Window Above Taskbar") {
+                            viewModel.snapAndroidWindow(.center)
+                        }
+                        miniRailIcon(
+                            viewModel.config.autoFitDexWindows ? "wand.and.stars" : "wand.and.stars.inverse",
+                            tint: viewModel.config.autoFitDexWindows ? DexTheme.cyan : .white.opacity(0.45),
+                            help: viewModel.config.autoFitDexWindows ? "Auto-Fit New Windows: ON" : "Auto-Fit New Windows: OFF"
+                        ) {
+                            viewModel.config.autoFitDexWindows.toggle()
+                        }
+                    }
                 }
                 .padding(.vertical, 2)
             }

@@ -583,6 +583,40 @@ struct ADBService: Sendable {
         return res?.exitCode == 0
     }
 
+    /// Checks a newly displayed DeX task's bounds once and resizes it cleanly above the taskbar
+    /// ONLY if its bottom edge overflows into the bottom taskbar zone (`height - 76`).
+    func fitDexTaskIfOverflowing(adbBinary: String, serial: String) async -> Bool {
+        let info = await inspectDisplayTasks(adbBinary: adbBinary, serial: serial)
+        guard let displayID = info.dexDisplayID, let taskID = info.dexTopTaskID else {
+            return false
+        }
+        let size = await readDisplayPixelSize(adbBinary: adbBinary, serial: serial, displayID: displayID)
+        let taskbarReserve = 76
+        let usableBottom = max(size.height - taskbarReserve, 400)
+
+        let boundsCmd = "dumpsys activity activities | awk '/Display #\(displayID)/{f=1;next} /Display #[0-9]+/{f=0} f' | grep -A2 '#\(taskID) ' | grep -oE 'Rect\\([0-9]+, [0-9]+ - [0-9]+, [0-9]+\\)' | head -n 1"
+        guard let res = try? await ProcessRunner.run(executable: adbBinary, arguments: ["-s", serial, "shell", boundsCmd]),
+              res.exitCode == 0 else {
+            return false
+        }
+        let trimmed = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let regex = try? NSRegularExpression(pattern: #"Rect\((\d+), (\d+) - (\d+), (\d+)\)"#),
+              let m = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+              let bRange = Range(m.range(at: 4), in: trimmed),
+              let bottom = Int(trimmed[bRange]),
+              bottom > usableBottom else {
+            return false
+        }
+
+        let left = size.width / 8
+        let top = max(44, size.height / 20)
+        let right = (size.width * 7) / 8
+        let newBottom = max(usableBottom - 26, top + 300)
+        let resizeCmd = "am task resizeable \(taskID) 3 && am task resize \(taskID) \(left) \(top) \(right) \(newBottom)"
+        let r = try? await ProcessRunner.run(executable: adbBinary, arguments: ["-s", serial, "shell", resizeCmd])
+        return r?.exitCode == 0
+    }
+
     func forceTopDexTaskResizable(adbBinary: String, serial: String) async -> Bool {
         let info = await inspectDisplayTasks(adbBinary: adbBinary, serial: serial)
         guard let taskID = info.dexTopTaskID else { return false }

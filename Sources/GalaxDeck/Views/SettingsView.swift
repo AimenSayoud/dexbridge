@@ -83,6 +83,7 @@ struct SettingsView: View {
                         DexToggleChip(title: "MCP Server", icon: "cpu", isOn: $viewModel.config.enableMCPServer)
                         DexToggleChip(title: "Finder WebDAV", icon: "externaldrive", isOn: $viewModel.config.enableWebDAVMount)
                         DexToggleChip(title: "Auto Profile", icon: "wand.and.stars", isOn: $viewModel.config.autoTransportProfile)
+                        DexToggleChip(title: "Auto-Fit DeX", icon: "viewfinder", isOn: $viewModel.config.autoFitDexWindows)
                         DexToggleChip(title: "Image Clip", icon: "photo.on.rectangle", isOn: $viewModel.config.imageClipboardSync)
                         DexToggleChip(
                             title: "Drop Folder",

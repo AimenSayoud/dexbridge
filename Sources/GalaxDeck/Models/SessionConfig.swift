@@ -107,6 +107,7 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var desktopMouseBindingsEnabled: Bool? = true
     var borderlessWindowEnabled: Bool? = false
     var autoTransportProfileEnabled: Bool? = true
+    var autoFitDexWindowsEnabled: Bool? = true
     var imageClipboardSyncEnabled: Bool? = false
     var dropFolderEnabled: Bool? = false
     var androidPointerSpeedValue: Int? = 0
@@ -131,6 +132,11 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var autoTransportProfile: Bool {
         get { autoTransportProfileEnabled ?? true }
         set { autoTransportProfileEnabled = newValue }
+    }
+
+    var autoFitDexWindows: Bool {
+        get { autoFitDexWindowsEnabled ?? true }
+        set { autoFitDexWindowsEnabled = newValue }
     }
 
     var imageClipboardSync: Bool {
