@@ -100,7 +100,7 @@ final class BinaryDropServer: @unchecked Sendable {
                 }
 
                 let safeName = URL(fileURLWithPath: rawName).lastPathComponent
-                let destURL = self.uniqueDownloadsURL(fileName: safeName.isEmpty ? "S22-File" : safeName)
+                let destURL = self.uniqueDownloadsURL(fileName: safeName.isEmpty ? "GalaxDeck-File" : safeName)
                 FileManager.default.createFile(atPath: destURL.path, contents: nil)
                 guard let handle = try? FileHandle(forWritingTo: destURL) else {
                     connection.cancel()

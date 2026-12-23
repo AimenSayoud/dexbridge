@@ -39,6 +39,8 @@ final class BridgeViewModel {
     var isPhoneMicActive: Bool = false
     var isMacAudioToPhoneActive: Bool = false
     var macAudioClients: [AudioClientSnapshot] = []
+    var isRemoteTunnelActive: Bool = false
+    var remoteTunnelURL: String?
     var isRecordingVoiceMemo: Bool = false
     var nowPlaying: NowPlayingInfo?
     var isPrivacyShieldOn: Bool = false
@@ -82,6 +84,10 @@ final class BridgeViewModel {
     private var micProcess: SupervisedProcess?
     private var audioBridgeServer: AudioBridgeServer?
     private var systemAudioCapture: SystemAudioCapture?
+    private var hadAudioClient = false
+    private let dropFolderWatcher = DropFolderWatcher()
+    private let remoteTunnelService = RemoteTunnelService()
+    private var webcamProcess: SupervisedProcess?
     private var voiceMemoProcess: SupervisedProcess?
     private var voiceMemoURL: URL?
     private var appProcesses: [String: SupervisedProcess] = [:]
@@ -112,6 +118,9 @@ final class BridgeViewModel {
             self.config = SessionConfig()
         }
         self.config.launchAtLogin = LoginItemService.isEnabled
+        if self.config.dropFolderSync {
+            startDropFolderWatcher()
+        }
         startHotspotMonitorIfNeeded()
         startClipboardMonitor()
         registerHotKeys()
@@ -419,14 +428,21 @@ final class BridgeViewModel {
         let server = AudioBridgeServer(tokenProvider: { [companionServer] in
             companionServer.pairingToken
         })
+        hadAudioClient = false
         server.onClientsChanged = { [weak self] clients in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let wasEmpty = self.macAudioClients.isEmpty
                 self.macAudioClients = clients
-                if wasEmpty, let c = clients.first {
-                    let ppm = Int(((c.speed - 1.0) * 1_000_000).rounded())
-                    self.appendLog(.success, "Audio client \(c.name) connected (buf \(c.bufferMs)ms, RTT \(String(format: "%.1f", c.rttMs))ms, drift \(ppm)ppm)")
+                if !clients.isEmpty {
+                    self.hadAudioClient = true
+                    if wasEmpty, let c = clients.first {
+                        let ppm = Int(((c.speed - 1.0) * 1_000_000).rounded())
+                        self.appendLog(.success, "Audio client \(c.name) connected (buf \(c.bufferMs)ms, RTT \(String(format: "%.1f", c.rttMs))ms, drift \(ppm)ppm)")
+                    }
+                } else if self.hadAudioClient && self.isMacAudioToPhoneActive {
+                    self.appendLog(.info, "Audio client disconnected — auto-pausing Mac system audio capture.")
+                    self.stopMacAudioToPhone()
                 }
             }
         }
@@ -1701,12 +1717,126 @@ final class BridgeViewModel {
     }
 
     func refreshPairingQR() {
-        if let uri = companionServer.buildPairingURI() {
+        if let uri = companionServer.buildPairingURI(tunnelURL: remoteTunnelURL) {
             pairingURI = uri
             pairingQRImage = QRCodeHelper.generateQRImage(from: uri, size: 170)
         } else {
             pairingURI = nil
             pairingQRImage = nil
+        }
+    }
+
+    func toggleRemoteTunnel() {
+        if isRemoteTunnelActive {
+            remoteTunnelService.stop()
+            isRemoteTunnelActive = false
+            remoteTunnelURL = nil
+            refreshPairingQR()
+            appendLog(.info, "Remote cloudflared tunnel stopped.")
+            showFeedback("Remote tunnel stopped")
+            return
+        }
+        let started = remoteTunnelService.start(
+            onURL: { [weak self] wss in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.remoteTunnelURL = wss
+                    self.isRemoteTunnelActive = true
+                    self.refreshPairingQR()
+                    self.appendLog(.success, "Remote tunnel ready: \(wss)")
+                    self.showFeedback("Remote link ready — scan QR")
+                }
+            },
+            onStopped: { [weak self] message in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.isRemoteTunnelActive = false
+                    self.remoteTunnelURL = nil
+                    self.refreshPairingQR()
+                    self.appendLog(.warning, message)
+                    self.showFeedback(message)
+                }
+            }
+        )
+        if started {
+            isRemoteTunnelActive = true
+            appendLog(.info, "Starting cloudflared remote link...")
+            showFeedback("Starting remote link...")
+        }
+    }
+
+    func setDropFolderSync(_ enabled: Bool) {
+        config.dropFolderSync = enabled
+        if enabled {
+            startDropFolderWatcher()
+            NSWorkspace.shared.open(DropFolderWatcher.folderURL)
+            showFeedback("Watching ~/GalaxDeck Drop")
+        } else {
+            dropFolderWatcher.stop()
+            showFeedback("Drop folder watcher stopped")
+        }
+    }
+
+    private func startDropFolderWatcher() {
+        dropFolderWatcher.onNewFile = { [weak self] url in
+            Task { @MainActor [weak self] in
+                guard let self, self.companionDeviceName != nil else { return }
+                await self.sendFilesViaCompanion([url])
+                self.appendLog(.info, "Drop Folder → sent \(url.lastPathComponent)")
+            }
+        }
+        dropFolderWatcher.start()
+    }
+
+    func handoffBrowserTabToPhone() {
+        Task {
+            guard let url = await BrowserHandoffService.activeBrowserURL() else {
+                self.showFeedback("No active browser tab found")
+                return
+            }
+            if let adb = self.resolvedAdbPath, let serial = self.activeSerial {
+                _ = try? await self.adbService.openURL(adbBinary: adb, serial: serial, url: url)
+                self.showFeedback("Sent browser tab to phone")
+                self.appendLog(.success, "Handoff tab → \(url)")
+            } else if self.companionDeviceName != nil {
+                self.companionServer.sendSharePayload(kind: "url", content: url)
+                self.showFeedback("Sent active tab URL to phone")
+            } else {
+                self.showFeedback("Connect or pair phone first")
+            }
+        }
+    }
+
+    func launchStudioWebcam() {
+        if let proc = webcamProcess, proc.isRunning {
+            proc.terminate()
+            webcamProcess = nil
+            showFeedback("Studio Webcam closed")
+            return
+        }
+        guard let scrcpy = resolvedScrcpyPath, let serial = activeSerial else {
+            showFeedback("Connect phone (USB or Wi-Fi ADB) first")
+            return
+        }
+        let args = config.buildStudioWebcamArguments(serial: serial)
+        do {
+            let proc = try scrcpyService.launch(
+                scrcpyBinary: scrcpy,
+                arguments: args,
+                adbBinary: resolvedAdbPath,
+                onLine: { _ in },
+                onExit: { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        self?.webcamProcess = nil
+                    }
+                }
+            )
+            webcamProcess = proc
+            appendLog(.success, "Launched 1080p/60 Studio Webcam (\(config.cameraFacing.label))")
+            showFeedback("Studio Webcam active")
+        } catch {
+            appendLog(.error, "Webcam launch failed: \(error.localizedDescription)")
+            showFeedback("Webcam launch failed")
         }
     }
 
@@ -1746,6 +1876,12 @@ final class BridgeViewModel {
                 self.appendLog(.success, "Received from Samsung Galaxy → ~/Downloads/\(url.lastPathComponent)")
                 self.showFeedback("Received \(url.lastPathComponent)")
                 if let img = NSImage(contentsOf: url) {
+                    if self.config.imageClipboardSync {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.writeObjects([img])
+                        self.lastClipboardChangeCount = NSPasteboard.general.changeCount
+                        self.appendLog(.info, "Copied received image to Mac clipboard")
+                    }
                     self.screenshotOverlay.show(image: img, fileURL: url)
                 } else {
                     await self.notificationBridge.postMacNotification(
@@ -2087,7 +2223,18 @@ final class BridgeViewModel {
                 let count = NSPasteboard.general.changeCount
                 if count != self.lastClipboardChangeCount {
                     self.lastClipboardChangeCount = count
-                    if let text = NSPasteboard.general.string(forType: .string)?
+                    if self.config.imageClipboardSync,
+                       self.companionDeviceName != nil,
+                       let pngData = Self.readPasteboardPNG() {
+                        let tmp = FileManager.default.temporaryDirectory
+                            .appendingPathComponent("GalaxDeck-Clip-\(Int(Date().timeIntervalSince1970)).png")
+                        if (try? pngData.write(to: tmp)) != nil {
+                            Task {
+                                await self.sendFilesViaCompanion([tmp])
+                                self.appendLog(.info, "Image Clipboard → pushed PNG to phone")
+                            }
+                        }
+                    } else if let text = NSPasteboard.general.string(forType: .string)?
                         .trimmingCharacters(in: .whitespacesAndNewlines),
                        !text.isEmpty {
                         self.clipboardHistory.removeAll { $0 == text }
@@ -2099,6 +2246,16 @@ final class BridgeViewModel {
                 }
             }
         }
+    }
+
+    private static func readPasteboardPNG() -> Data? {
+        let pb = NSPasteboard.general
+        if let png = pb.data(forType: .png), !png.isEmpty { return png }
+        if let tiff = pb.data(forType: .tiff),
+           let rep = NSBitmapImageRep(data: tiff) {
+            return rep.representation(using: .png, properties: [:])
+        }
+        return nil
     }
 
     private func registerHotKeys() {

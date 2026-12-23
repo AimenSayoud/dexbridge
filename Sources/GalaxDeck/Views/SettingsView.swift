@@ -82,6 +82,24 @@ struct SettingsView: View {
                         DexToggleChip(title: "DeX Sidebar", icon: "sidebar.left", isOn: $viewModel.config.showDockedSidebar)
                         DexToggleChip(title: "MCP Server", icon: "cpu", isOn: $viewModel.config.enableMCPServer)
                         DexToggleChip(title: "Finder WebDAV", icon: "externaldrive", isOn: $viewModel.config.enableWebDAVMount)
+                        DexToggleChip(title: "Auto Profile", icon: "wand.and.stars", isOn: $viewModel.config.autoTransportProfile)
+                        DexToggleChip(title: "Image Clip", icon: "photo.on.rectangle", isOn: $viewModel.config.imageClipboardSync)
+                        DexToggleChip(
+                            title: "Drop Folder",
+                            icon: "tray.and.arrow.up",
+                            isOn: Binding(
+                                get: { viewModel.config.dropFolderSync },
+                                set: { viewModel.setDropFolderSync($0) }
+                            )
+                        )
+                        DexToggleChip(
+                            title: "Remote Link",
+                            icon: "globe",
+                            isOn: Binding(
+                                get: { viewModel.isRemoteTunnelActive },
+                                set: { _ in viewModel.toggleRemoteTunnel() }
+                            )
+                        )
                     }
 
                     HStack(spacing: 6) {

@@ -106,6 +106,9 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var keepVDAppsOnCloseEnabled: Bool? = false
     var desktopMouseBindingsEnabled: Bool? = true
     var borderlessWindowEnabled: Bool? = false
+    var autoTransportProfileEnabled: Bool? = true
+    var imageClipboardSyncEnabled: Bool? = false
+    var dropFolderEnabled: Bool? = false
     var androidPointerSpeedValue: Int? = 0
     var androidScrollSpeedValue: Int? = 3
     var targetDisplayName: String = "Auto"
@@ -123,6 +126,21 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var borderlessWindow: Bool {
         get { borderlessWindowEnabled ?? false }
         set { borderlessWindowEnabled = newValue }
+    }
+
+    var autoTransportProfile: Bool {
+        get { autoTransportProfileEnabled ?? true }
+        set { autoTransportProfileEnabled = newValue }
+    }
+
+    var imageClipboardSync: Bool {
+        get { imageClipboardSyncEnabled ?? false }
+        set { imageClipboardSyncEnabled = newValue }
+    }
+
+    var dropFolderSync: Bool {
+        get { dropFolderEnabled ?? false }
+        set { dropFolderEnabled = newValue }
     }
 
     var desktopMouseBindings: Bool {
@@ -279,13 +297,15 @@ struct SessionConfig: Codable, Equatable, Sendable {
             }
         }
 
+        let isWireless = serial?.contains(":") == true
+        let audioBufferMs = (autoTransportProfile && isWireless) ? 40 : 20
         switch audioRoute {
         case .mac:
-            args.append("--audio-buffer=30")
+            args.append("--audio-buffer=\(audioBufferMs)")
         case .phone:
             args.append("--no-audio")
         case .both:
-            args.append(contentsOf: ["--audio-source=playback", "--audio-dup", "--audio-buffer=30"])
+            args.append(contentsOf: ["--audio-source=playback", "--audio-dup", "--audio-buffer=\(audioBufferMs)"])
         }
 
         if let recordFileURL {
@@ -298,6 +318,28 @@ struct SessionConfig: Codable, Equatable, Sendable {
             "--video-codec=\(codec.rawValue)",
             "-b\(chosenBitrate)M",
             "--max-fps=\(maxFPS)"
+        ])
+        if autoTransportProfile && isWireless && displayMode != .camera {
+            args.append("--video-buffer=0")
+            args.append("--codec-options=i-frame-interval=1")
+        }
+        return args
+    }
+
+    func buildStudioWebcamArguments(serial: String?) -> [String] {
+        var args: [String] = []
+        if let serial, !serial.isEmpty {
+            args.append(contentsOf: ["-s", serial])
+        }
+        args.append(contentsOf: [
+            "--video-source=camera",
+            "--camera-facing=\(cameraFacing.rawValue)",
+            "--camera-size=1920x1080",
+            "--camera-fps=60",
+            "--no-audio",
+            "--window-borderless",
+            "--render-driver=metal",
+            "--window-title=GalaxDeck Studio Webcam"
         ])
         return args
     }

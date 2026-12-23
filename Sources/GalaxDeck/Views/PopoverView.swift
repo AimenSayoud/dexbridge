@@ -277,6 +277,16 @@ struct PopoverView: View {
                             viewModel.mountInFinder()
                         }
 
+                        DexTileButton(title: "Tab", icon: "safari", isDisabled: viewModel.activeSerial == nil && viewModel.companionDeviceName == nil) {
+                            viewModel.handoffBrowserTabToPhone()
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        DexTileButton(title: "Webcam", icon: "video.fill", isDisabled: viewModel.activeSerial == nil) {
+                            viewModel.launchStudioWebcam()
+                        }
+
                         Menu {
                             ForEach(viewModel.config.pinnedApps) { app in
                                 Button("Pop Out \(app.name)") {

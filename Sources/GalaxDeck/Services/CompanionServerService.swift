@@ -166,11 +166,16 @@ final class CompanionServerService: @unchecked Sendable {
         }
     }
 
-    func buildPairingURI() -> String? {
+    func buildPairingURI(tunnelURL: String? = nil) -> String? {
         guard let ip = Self.localWiFiIPv4() else { return nil }
         let name = (Host.current().localizedName ?? "MacBook")
             .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "MacBook"
-        return "galaxdeck://pair?h=\(ip)&p=\(Self.port)&t=\(pairingToken)&n=\(name)"
+        var uri = "galaxdeck://pair?h=\(ip)&p=\(Self.port)&t=\(pairingToken)&n=\(name)"
+        if let tunnelURL, !tunnelURL.isEmpty,
+           let encoded = tunnelURL.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            uri += "&w=\(encoded)"
+        }
+        return uri
     }
 
     static func localWiFiIPv4(interfaceName: String = "en0") -> String? {
