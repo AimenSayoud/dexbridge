@@ -251,6 +251,30 @@ struct PopoverView: View {
 
     private var cockpitTab: some View {
         VStack(spacing: 10) {
+            if viewModel.isAccessibilityMissingForZoom {
+                DexCard {
+                    HStack(spacing: 8) {
+                        Image(systemName: "hand.raised.fill")
+                            .foregroundStyle(DexTheme.amber)
+                            .font(.caption)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Ctrl+Scroll Zoom needs Accessibility")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white)
+                            Text("Toggle GalaxDeck OFF/ON after rebuilds.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.white.opacity(0.6))
+                        }
+                        Spacer()
+                        Button("Grant") {
+                            viewModel.openAccessibilitySettings()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    }
+                }
+            }
+
             DexCard {
                 VStack(spacing: 8) {
                     DexSectionHeader(title: "Quick Actions", icon: "bolt.fill")

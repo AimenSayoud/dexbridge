@@ -135,7 +135,23 @@ final class DeXScrollZoomService: @unchecked Sendable {
         lock.unlock()
 
         // Scroll up (positive) = Zoom In; scroll down = Zoom Out.
+        // Post Ctrl+= / Ctrl+- directly to scrcpy's PID (0ms latency, no ADB subprocess,
+        // no randomized displayID dependency, and no duplicate ADB Ctrl hold).
+        Self.postZoomShortcut(zoomIn: dir > 0, toPID: pid)
         onZoom?(dir > 0)
         return nil
+    }
+
+    private static func postZoomShortcut(zoomIn: Bool, toPID pid: Int32) {
+        let keyCode = CGKeyCode(zoomIn ? kVK_ANSI_Equal : kVK_ANSI_Minus)
+        let source = CGEventSource(stateID: .hidSystemState)
+        if let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true) {
+            down.flags = .maskControl
+            down.postToPid(pid)
+        }
+        if let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) {
+            up.flags = .maskControl
+            up.postToPid(pid)
+        }
     }
 }

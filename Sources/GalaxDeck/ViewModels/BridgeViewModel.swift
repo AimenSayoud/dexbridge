@@ -41,6 +41,7 @@ final class BridgeViewModel {
     var macAudioClients: [AudioClientSnapshot] = []
     var isRemoteTunnelActive: Bool = false
     var remoteTunnelURL: String?
+    var isAccessibilityMissingForZoom: Bool = false
     var isRecordingVoiceMemo: Bool = false
     var nowPlaying: NowPlayingInfo?
     var isPrivacyShieldOn: Bool = false
@@ -1596,6 +1597,7 @@ final class BridgeViewModel {
                         self.sidebarSyncTask = nil
                         self.sidebarController.close()
                         self.scrollZoomService.stop()
+                        self.isAccessibilityMissingForZoom = false
 
                         if self.userInitiatedStop || code == 0 || code == 15 {
                             self.appendLog(.info, "scrcpy exited cleanly (code \(code)).")
@@ -1625,12 +1627,12 @@ final class BridgeViewModel {
             bringScrcpyToFront(pid: proc.pid)
             startSidebarSync(forPID: proc.pid)
             cachedDexDisplayID = nil
-            scrollZoomService.onZoom = { [weak self] zoomIn in
-                Task { @MainActor [weak self] in
-                    self?.zoomDex(zoomIn: zoomIn)
-                }
-            }
-            if !scrollZoomService.start(forPID: proc.pid) {
+            // Direct CGEvent zoom is sent inside DeXScrollZoomService.postZoomShortcut;
+            // no ADB subprocess needed on scroll ticks.
+            scrollZoomService.onZoom = nil
+            let scrollStarted = scrollZoomService.start(forPID: proc.pid)
+            isAccessibilityMissingForZoom = !scrollStarted
+            if !scrollStarted {
                 appendLog(.warning, "Ctrl+Scroll zoom needs Accessibility permission (use the sidebar 🔍+/🔍- buttons anytime).")
             }
             if useDeskModePlacement, startAppPackage == nil {
@@ -1713,6 +1715,12 @@ final class BridgeViewModel {
                     if app.isActive { break }
                 }
             }
+        }
+    }
+
+    func openAccessibilitySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
         }
     }
 
