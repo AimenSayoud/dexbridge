@@ -271,6 +271,11 @@ struct PopoverView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
+                        Button("Retry") {
+                            viewModel.retryScrollZoomPermission()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
                     }
                 }
             }

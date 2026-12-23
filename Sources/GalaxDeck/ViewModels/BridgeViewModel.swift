@@ -1627,9 +1627,13 @@ final class BridgeViewModel {
             bringScrcpyToFront(pid: proc.pid)
             startSidebarSync(forPID: proc.pid)
             cachedDexDisplayID = nil
-            // Direct CGEvent zoom is sent inside DeXScrollZoomService.postZoomShortcut;
-            // no ADB subprocess needed on scroll ticks.
-            scrollZoomService.onZoom = nil
+            // Use verified ADB keycombination 113 70/69 (proven on One UI 8 Samsung Notes;
+            // SDL3 ignores synthetic CGEvent.postToPid).
+            scrollZoomService.onZoom = { [weak self] zoomIn in
+                Task { @MainActor [weak self] in
+                    self?.zoomDex(zoomIn: zoomIn)
+                }
+            }
             let scrollStarted = scrollZoomService.start(forPID: proc.pid)
             isAccessibilityMissingForZoom = !scrollStarted
             if !scrollStarted {
@@ -1722,6 +1726,16 @@ final class BridgeViewModel {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    func retryScrollZoomPermission() {
+        guard let pid = scrcpyProcess?.pid, scrcpyProcess?.isRunning == true else {
+            isAccessibilityMissingForZoom = false
+            return
+        }
+        let ok = scrollZoomService.start(forPID: pid)
+        isAccessibilityMissingForZoom = !ok
+        showFeedback(ok ? "Ctrl+Scroll zoom enabled!" : "Still waiting for Accessibility permission")
     }
 
     func refreshPairingQR() {
