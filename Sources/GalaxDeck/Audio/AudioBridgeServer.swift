@@ -1,8 +1,11 @@
 import Foundation
 import Network
 
-/// Raw TCP server on port 47896 streaming Mac PCM audio to the Android companion
-/// without needing ADB or scrcpy.
+/// Duplex TCP audio server on port 47896 (Tethertone protocol v1 + CONTROL frames).
+/// Supports:
+/// - Downlink: Mac -> Phone (BlackHole 2ch, ScreenCaptureKit, Mac Mic, or Test Tone)
+/// - Uplink: Phone -> Mac (Phone Mic or Phone Playback Capture) with single-owner & loop-guard
+/// - USB (`adb reverse`) or Wi-Fi with TCP_NODELAY enabled on `transportProtocol`.
 final class AudioBridgeServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.aymen.galaxdeck.audio-server")
     private var listener: NWListener?
@@ -10,10 +13,17 @@ final class AudioBridgeServer: @unchecked Sendable {
 
     private let tokenProvider: @Sendable () -> String
     private let serverName: String
-    let format: AudioStreamFormat
+    var format: AudioStreamFormat
+
+    private var upOwner: ObjectIdentifier?
+    private var upBlockedReason: String?
 
     var onClientsChanged: (@Sendable ([AudioClientSnapshot]) -> Void)?
     var onError: (@Sendable (String) -> Void)?
+    var onUpStreamStarted: (@Sendable (AudioUpStreamInfo) -> Void)?
+    var onUpStreamStopped: (@Sendable () -> Void)?
+    var onUpAudio: (@Sendable (Data) -> Void)?
+    var onRefused: (@Sendable (String, String) -> Void)?
 
     init(
         tokenProvider: @escaping @Sendable () -> String,
@@ -54,6 +64,7 @@ final class AudioBridgeServer: @unchecked Sendable {
         queue.sync {
             for session in sessions.values { session.close() }
             sessions.removeAll()
+            upOwner = nil
         }
         listener?.cancel()
         listener = nil
@@ -69,6 +80,34 @@ final class AudioBridgeServer: @unchecked Sendable {
         }
     }
 
+    func setUpBlockedReason(_ reason: String?) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.upBlockedReason = reason
+            if let reason, let owner = self.upOwner, let session = self.sessions[owner] {
+                session.sendControl(.refused(reason))
+                var downgraded = session.snapshot.mode
+                downgraded.up = .off
+                session.sendControl(.setMode(downgraded))
+                self.releaseUpStream()
+            }
+        }
+    }
+
+    func requestMode(_ mode: AudioStreamMode, for clientID: ObjectIdentifier? = nil) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            let target = clientID.flatMap { self.sessions[$0] }
+                ?? self.sessions.values.first(where: { $0.authorized && $0.duplex })
+            guard let target else { return }
+            if mode.up != .off, let reason = self.upBlockedReason {
+                self.onRefused?(target.snapshot.name, reason)
+                return
+            }
+            target.sendControl(.setMode(mode))
+        }
+    }
+
     private func accept(_ connection: NWConnection) {
         let session = AudioClientSession(
             connection: connection,
@@ -80,12 +119,63 @@ final class AudioBridgeServer: @unchecked Sendable {
         sessions[ObjectIdentifier(connection)] = session
         session.onReady = { [weak self] in self?.publishClients() }
         session.onUpdate = { [weak self] in self?.publishClients() }
+        session.onModeChanged = { [weak self] s in self?.handleModeChanged(s) }
+        session.onUpAudio = { [weak self] s, pcm in
+            guard let self, self.upOwner == s.snapshot.id else { return }
+            self.onUpAudio?(pcm)
+        }
+        session.onRefused = { [weak self] s, reason in
+            self?.onRefused?(s.snapshot.name, reason)
+        }
         session.onClosed = { [weak self] in
             guard let self else { return }
-            self.sessions.removeValue(forKey: ObjectIdentifier(connection))
+            let id = ObjectIdentifier(connection)
+            self.sessions.removeValue(forKey: id)
+            if self.upOwner == id {
+                self.releaseUpStream()
+            }
             self.publishClients()
         }
         session.start()
+    }
+
+    private func handleModeChanged(_ session: AudioClientSession) {
+        let mode = session.snapshot.mode
+        let id = session.snapshot.id
+        if mode.up == .off {
+            if upOwner == id { releaseUpStream() }
+            return
+        }
+        if let reason = upBlockedReason {
+            session.sendControl(.refused(reason))
+            var downgraded = mode
+            downgraded.up = .off
+            session.sendControl(.setMode(downgraded))
+            return
+        }
+        if let current = upOwner, current != id {
+            session.sendControl(.refused("Another device is already streaming audio to this Mac."))
+            var downgraded = mode
+            downgraded.up = .off
+            session.sendControl(.setMode(downgraded))
+            return
+        }
+        upOwner = id
+        let fmt = session.upFormat ?? (rate: 48000, channels: mode.up == .mic ? 1 : 2)
+        onUpStreamStarted?(
+            AudioUpStreamInfo(
+                deviceName: session.snapshot.name,
+                source: mode.up,
+                sampleRate: fmt.rate,
+                channels: fmt.channels
+            )
+        )
+    }
+
+    private func releaseUpStream() {
+        guard upOwner != nil else { return }
+        upOwner = nil
+        onUpStreamStopped?()
     }
 
     private func publishClients() {
@@ -109,39 +199,51 @@ private final class AudioClientSession: @unchecked Sendable {
     private var seq: UInt32 = 0
     private var pingSeq: UInt32 = 0
     private var pingTimer: DispatchSourceTimer?
+    private var torndown = false
 
     private(set) var authorized = false
-    private(set) var snapshot = AudioClientSnapshot(
-        name: "Phone",
-        rttMs: 0,
-        bufferMs: 0,
-        underruns: 0,
-        lost: 0,
-        speed: 1.0
-    )
+    private(set) var duplex = false
+    private(set) var upFormat: (rate: Int, channels: Int)?
+    private(set) var snapshot: AudioClientSnapshot
 
     var onReady: (() -> Void)?
     var onUpdate: (() -> Void)?
     var onClosed: (() -> Void)?
+    var onModeChanged: ((AudioClientSession) -> Void)?
+    var onUpAudio: ((AudioClientSession, Data) -> Void)?
+    var onRefused: ((AudioClientSession, String) -> Void)?
 
-    init(
-        connection: NWConnection,
-        queue: DispatchQueue,
-        token: String,
-        format: AudioStreamFormat,
-        serverName: String
-    ) {
+    init(connection: NWConnection, queue: DispatchQueue, token: String, format: AudioStreamFormat, serverName: String) {
         self.connection = connection
         self.queue = queue
         self.token = token
         self.format = format
         self.serverName = serverName
+        let isUSB: Bool
+        if case .hostPort(let host, _) = connection.endpoint {
+            let text = "\(host)".lowercased()
+            isUSB = text.hasPrefix("127.") || text == "::1" || text == "::ffff:127.0.0.1"
+        } else {
+            isUSB = false
+        }
+        self.snapshot = AudioClientSnapshot(
+            id: ObjectIdentifier(connection),
+            name: "Phone",
+            rttMs: 0,
+            bufferMs: 0,
+            underruns: 0,
+            lost: 0,
+            speed: 1.0,
+            duplex: false,
+            mode: AudioStreamMode(),
+            isUSB: isUSB
+        )
     }
 
     func start() {
         connection.stateUpdateHandler = { [weak self] state in
             if case .failed = state { self?.teardown() }
-            else if case .cancelled = state { self?.teardown() }
+            if case .cancelled = state { self?.teardown() }
         }
         connection.start(queue: queue)
         readHandshake()
@@ -151,31 +253,29 @@ private final class AudioClientSession: @unchecked Sendable {
         }
     }
 
-    func enqueue(_ pcm: Data) {
-        guard authorized else { return }
-        if pending.count >= maxQueued {
-            pending.removeFirst()
-        }
-        pending.append(pcm)
-        pump()
-    }
-
     func close() {
-        teardown()
-        connection.cancel()
+        queue.async { [weak self] in self?.teardown() }
     }
 
-    private func teardown() {
-        pingTimer?.cancel()
-        pingTimer = nil
-        pending.removeAll()
-        if authorized {
-            authorized = false
+    func enqueue(_ pcm: Data) {
+        queue.async { [weak self] in
+            guard let self, self.authorized else { return }
+            if self.duplex && !self.snapshot.mode.down { return }
+            if self.pending.count >= self.maxQueued {
+                self.pending.removeFirst()
+            }
+            self.pending.append(pcm)
+            self.pump()
         }
-        onClosed?()
-        onClosed = nil
-        onReady = nil
-        onUpdate = nil
+    }
+
+    func sendControl(_ message: AudioControlMessage) {
+        queue.async { [weak self] in
+            guard let self, self.authorized, self.duplex,
+                  let payload = try? JSONEncoder().encode(message) else { return }
+            let packet = AudioProto.frame(type: AudioProto.control, payload: payload, seq: 0)
+            self.connection.send(content: packet, completion: .contentProcessed { _ in })
+        }
     }
 
     private func readHandshake() {
@@ -184,34 +284,35 @@ private final class AudioClientSession: @unchecked Sendable {
             if let data, !data.isEmpty {
                 self.handshakeBuffer.append(data)
                 if self.handshakeBuffer.count > 8192 {
-                    self.reject("hello too large")
-                    return
+                    self.reject("hello too large"); return
                 }
-                if let newline = self.handshakeBuffer.firstIndex(of: 0x0A) {
-                    let line = Data(self.handshakeBuffer[..<newline])
-                    self.handshakeBuffer.removeSubrange(...newline)
-                    self.handleHello(line)
+                if let nl = self.handshakeBuffer.firstIndex(of: 0x0A) {
+                    let line = self.handshakeBuffer[..<nl]
+                    self.handshakeBuffer.removeSubrange(...nl)
+                    self.handleHello(Data(line))
                     return
                 }
             }
-            if isComplete || error != nil {
-                self.teardown()
-                return
-            }
+            if isComplete || error != nil { self.teardown(); return }
             self.readHandshake()
         }
     }
 
     private func handleHello(_ line: Data) {
-        guard let hello = try? JSONDecoder().decode(AudioHello.self, from: line),
-              hello.v == AudioProto.version,
-              Self.constantTimeEquals(hello.token, token) else {
-            reject("unauthorized")
-            return
+        guard let hello = try? JSONDecoder().decode(AudioHello.self, from: line) else {
+            reject("malformed hello"); return
+        }
+        guard hello.v == AudioProto.version else {
+            reject("unsupported protocol version"); return
+        }
+        guard constantTimeEquals(hello.token, token) else {
+            reject("invalid pairing token"); return
         }
 
         authorized = true
-        snapshot.name = String(hello.name.prefix(48))
+        duplex = hello.caps?.contains(AudioProto.capDuplex) == true
+        snapshot.name = hello.name
+        snapshot.duplex = duplex
 
         let welcome = AudioWelcome(
             v: AudioProto.version,
@@ -221,17 +322,21 @@ private final class AudioClientSession: @unchecked Sendable {
             fmt: "pcm_s16le",
             block: format.blockFrames,
             name: serverName,
-            caps: nil,
+            caps: [AudioProto.capDuplex],
             src: format.content
         )
-        guard var payload = try? JSONEncoder().encode(welcome) else {
-            reject("internal error")
-            return
-        }
+        var payload = (try? JSONEncoder().encode(welcome)) ?? Data()
         payload.append(0x0A)
-        connection.send(content: payload, completion: .contentProcessed { _ in })
+        connection.send(content: payload, completion: .contentProcessed { [weak self] error in
+            if error != nil { self?.teardown() }
+        })
 
         startPings()
+        if !handshakeBuffer.isEmpty {
+            readBuffer.append(handshakeBuffer)
+            handshakeBuffer.removeAll()
+            drainFrames()
+        }
         readFrames()
         onReady?()
     }
@@ -240,7 +345,7 @@ private final class AudioClientSession: @unchecked Sendable {
         var payload = (try? JSONEncoder().encode(AudioWelcome.reject(reason))) ?? Data()
         payload.append(0x0A)
         connection.send(content: payload, completion: .contentProcessed { [weak self] _ in
-            self?.close()
+            self?.teardown()
         })
     }
 
@@ -253,11 +358,8 @@ private final class AudioClientSession: @unchecked Sendable {
         connection.send(content: packet, completion: .contentProcessed { [weak self] error in
             guard let self else { return }
             self.sending = false
-            if error != nil {
-                self.teardown()
-            } else {
-                self.pump()
-            }
+            if error != nil { self.teardown(); return }
+            self.pump()
         })
     }
 
@@ -265,13 +367,9 @@ private final class AudioClientSession: @unchecked Sendable {
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 1, repeating: 1)
         timer.setEventHandler { [weak self] in
-            guard let self, self.authorized else { return }
-            let packet = AudioProto.frame(
-                type: AudioProto.ping,
-                payload: AudioProto.putU64BE(AudioProto.monotonicMicros()),
-                seq: self.pingSeq
-            )
+            guard let self else { return }
             self.pingSeq &+= 1
+            let packet = AudioProto.frame(type: AudioProto.ping, payload: AudioProto.putU64BE(AudioProto.monotonicMicros()), seq: self.pingSeq)
             self.connection.send(content: packet, completion: .contentProcessed { _ in })
         }
         timer.resume()
@@ -279,43 +377,39 @@ private final class AudioClientSession: @unchecked Sendable {
     }
 
     private func readFrames() {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { [weak self] data, _, isComplete, error in
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { [weak self] data, _, isComplete, error in
             guard let self else { return }
             if let data, !data.isEmpty {
                 self.readBuffer.append(data)
                 self.drainFrames()
             }
-            if isComplete || error != nil {
-                self.teardown()
-                return
-            }
+            if isComplete || error != nil { self.teardown(); return }
             self.readFrames()
         }
     }
 
     private func drainFrames() {
-        while readBuffer.count >= AudioProto.headerSize {
-            guard let hdr = AudioProto.decodeHeader(readBuffer),
-                  readBuffer.count >= AudioProto.headerSize + hdr.length else {
-                return
-            }
-            let payload = Data(readBuffer.subdata(in: AudioProto.headerSize..<(AudioProto.headerSize + hdr.length)))
-            readBuffer.removeFirst(AudioProto.headerSize + hdr.length)
-            handleFrame(type: hdr.type, payload: payload)
+        var cursor = readBuffer.startIndex
+        let end = readBuffer.endIndex
+        while end - cursor >= AudioProto.headerSize {
+            let headerSlice = readBuffer[cursor..<(cursor + AudioProto.headerSize)]
+            guard let header = AudioProto.decodeHeader(Data(headerSlice)) else { break }
+            let total = AudioProto.headerSize + header.length
+            guard end - cursor >= total else { break }
+            let payload = Data(readBuffer[(cursor + AudioProto.headerSize)..<(cursor + total)])
+            cursor += total
+            handle(type: header.type, payload: payload)
         }
+        readBuffer = cursor == end ? Data() : Data(readBuffer[cursor..<end])
     }
 
-    private func handleFrame(type: UInt8, payload: Data) {
+    private func handle(type: UInt8, payload: Data) {
         switch type {
-        case AudioProto.pong:
-            guard payload.count == 8 else { return }
+        case AudioProto.pong where payload.count == 8:
             var sent: UInt64 = 0
-            for b in payload { sent = (sent << 8) | UInt64(b) }
-            let now = AudioProto.monotonicMicros()
-            if now >= sent {
-                snapshot.rttMs = Double(now - sent) / 1000.0
-                onUpdate?()
-            }
+            for byte in payload { sent = (sent << 8) | UInt64(byte) }
+            snapshot.rttMs = Double(AudioProto.monotonicMicros() &- sent) / 1000.0
+            onUpdate?()
         case AudioProto.stats:
             if let stats = try? JSONDecoder().decode(AudioClientStats.self, from: payload) {
                 snapshot.bufferMs = stats.bufMs
@@ -325,18 +419,47 @@ private final class AudioClientSession: @unchecked Sendable {
                 onUpdate?()
             }
         case AudioProto.bye:
-            close()
+            teardown()
+        case AudioProto.control where duplex:
+            handleControl(payload)
+        case AudioProto.audio where duplex && snapshot.mode.up != .off:
+            onUpAudio?(self, payload)
         default:
             break
         }
     }
 
-    private static func constantTimeEquals(_ a: String, _ b: String) -> Bool {
-        let aBytes = Array(a.utf8)
-        let bBytes = Array(b.utf8)
-        guard aBytes.count == bBytes.count else { return false }
+    private func handleControl(_ payload: Data) {
+        guard let msg = try? JSONDecoder().decode(AudioControlMessage.self, from: payload) else { return }
+        switch msg.t {
+        case AudioControlMessage.Kind.mode:
+            let mode = msg.streamMode
+            upFormat = mode.up == .off ? nil : (msg.upRate ?? 48000, msg.upCh ?? (mode.up == .mic ? 1 : 2))
+            snapshot.mode = mode
+            onModeChanged?(self)
+            onUpdate?()
+        case AudioControlMessage.Kind.refused:
+            onRefused?(self, msg.reason ?? "The phone declined.")
+        default:
+            break
+        }
+    }
+
+    private func teardown() {
+        guard !torndown else { return }
+        torndown = true
+        pingTimer?.cancel()
+        pingTimer = nil
+        pending.removeAll()
+        connection.cancel()
+        onClosed?()
+    }
+
+    private func constantTimeEquals(_ a: String, _ b: String) -> Bool {
+        let ab = Array(a.utf8), bb = Array(b.utf8)
+        guard ab.count == bb.count else { return false }
         var diff: UInt8 = 0
-        for i in aBytes.indices { diff |= aBytes[i] ^ bBytes[i] }
+        for i in ab.indices { diff |= ab[i] ^ bb[i] }
         return diff == 0
     }
 }

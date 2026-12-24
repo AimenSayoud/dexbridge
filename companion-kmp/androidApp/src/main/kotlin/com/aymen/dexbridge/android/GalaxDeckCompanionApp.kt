@@ -31,7 +31,7 @@ class GalaxDeckCompanionApp : Application() {
     }
 
     val audioStreamClient: AudioStreamClient by lazy {
-        AudioStreamClient(appScope)
+        AudioStreamClient(appScope, applicationContext)
     }
 
     override fun onCreate() {
@@ -45,7 +45,7 @@ class GalaxDeckCompanionApp : Application() {
             "GalaxDeck Connection",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Keeps your S22 Plus connected to GalaxDeck on Mac"
+            description = "Keeps your Samsung Galaxy connected to GalaxDeck on Mac"
             setShowBadge(false)
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)

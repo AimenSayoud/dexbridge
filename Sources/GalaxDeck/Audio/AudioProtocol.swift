@@ -1,21 +1,275 @@
+import CoreAudio
 import Foundation
 
 struct AudioStreamFormat: Equatable, Sendable {
     var sampleRate: Int = 48000
     var channels: Int = 2
     var blockFrames: Int = 480 // 10 ms at 48 kHz
-    var content: String? = "system"
+    var content: String? = "loopback"
 
     var bytesPerFrame: Int { channels * 2 }
     var blockBytes: Int { blockFrames * bytesPerFrame }
 }
 
+enum AudioCaptureSourceKind: String, Codable, CaseIterable, Identifiable, Sendable {
+    case blackhole = "device"      // PRIMARY: BlackHole 2ch (Microphone permission only, no recording dot)
+    case system = "system"         // Fallback: ScreenCaptureKit system mix (no install needed)
+    case microphone = "microphone" // Mac microphone -> phone
+
+    var id: String { rawValue }
+
+    var isMicrophone: Bool { self == .microphone }
+    var needsMicrophonePermission: Bool { self != .system }
+
+    var title: String {
+        switch self {
+        case .blackhole: return "BlackHole 2ch"
+        case .system: return "Screen Recording"
+        case .microphone: return "Mac Mic"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .blackhole: return "BlackHole"
+        case .system: return "System Mix"
+        case .microphone: return "Mac Mic"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .blackhole: return "cable.connector"
+        case .system: return "rectangle.dashed.badge.record"
+        case .microphone: return "mic.fill"
+        }
+    }
+
+    var wireContent: String {
+        switch self {
+        case .blackhole: return "loopback"
+        case .system: return "system"
+        case .microphone: return "mic"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .blackhole:
+            return "Primary low-overhead path using BlackHole 2ch (Microphone permission only, no purple Screen Recording indicator)."
+        case .system:
+            return "Reads Mac system audio directly via ScreenCaptureKit. Nothing to install, shows the purple recording indicator."
+        case .microphone:
+            return "Sends your Mac's microphone straight to the phone (walkie-talkie / remote mic)."
+        }
+    }
+}
+
+enum AudioUpSource: String, Codable, CaseIterable, Identifiable, Sendable {
+    case off = "off"
+    case mic = "mic"
+    case playback = "playback"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "Off"
+        case .mic: return "Phone Mic"
+        case .playback: return "Phone Audio"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .off: return "mic.slash"
+        case .mic: return "mic.fill"
+        case .playback: return "speaker.wave.2.fill"
+        }
+    }
+}
+
+struct AudioStreamMode: Equatable, Codable, Sendable {
+    var down: Bool = true
+    var up: AudioUpSource = .off
+}
+
+struct AudioControlMessage: Codable, Sendable {
+    enum Kind {
+        static let mode = "mode"
+        static let setMode = "set_mode"
+        static let refused = "refused"
+    }
+
+    let t: String
+    var down: Bool? = nil
+    var up: String? = nil
+    var upRate: Int? = nil
+    var upCh: Int? = nil
+    var reason: String? = nil
+
+    var streamMode: AudioStreamMode {
+        AudioStreamMode(down: down ?? true, up: up.flatMap(AudioUpSource.init(rawValue:)) ?? .off)
+    }
+
+    static func setMode(_ mode: AudioStreamMode) -> AudioControlMessage {
+        AudioControlMessage(t: Kind.setMode, down: mode.down, up: mode.up.rawValue)
+    }
+
+    static func refused(_ reason: String) -> AudioControlMessage {
+        AudioControlMessage(t: Kind.refused, reason: reason)
+    }
+}
+
 protocol AudioSource: AnyObject, Sendable {
     var format: AudioStreamFormat { get }
     var onBlock: (@Sendable (Data) -> Void)? { get set }
+    var onLevel: (@Sendable (Float) -> Void)? { get set }
     var onFailure: (@Sendable (Error) -> Void)? { get set }
     func start() throws
     func stop()
+}
+
+struct AudioDeviceInfo: Identifiable, Hashable, Sendable {
+    let id: AudioDeviceID
+    let name: String
+    let channels: Int
+    let sampleRate: Int
+
+    var isBlackHole: Bool { name.localizedCaseInsensitiveContains("blackhole") }
+
+    var isLoopback: Bool {
+        let lower = name.lowercased()
+        return ["blackhole", "loopback", "soundflower", "vb-cable", "zoomaudiodevice",
+                "teams audio", "aggregate", "multi-output", "eqmac"].contains { lower.contains($0) }
+    }
+}
+
+enum AudioDevices {
+    static func inputDevices() -> [AudioDeviceInfo] {
+        allDeviceIDs().compactMap { id in
+            let ch = channelCount(id, scope: kAudioObjectPropertyScopeInput)
+            guard ch > 0 else { return nil }
+            return AudioDeviceInfo(
+                id: id,
+                name: name(of: id) ?? "Device \(id)",
+                channels: ch,
+                sampleRate: nominalRate(id)
+            )
+        }
+    }
+
+    static func outputDevices(includeLoopback: Bool = true) -> [AudioDeviceInfo] {
+        allDeviceIDs().compactMap { id in
+            let ch = channelCount(id, scope: kAudioObjectPropertyScopeOutput)
+            guard ch > 0 else { return nil }
+            let devName = name(of: id) ?? "Device \(id)"
+            if !includeLoopback && devName.localizedCaseInsensitiveContains("blackhole") {
+                return nil
+            }
+            return AudioDeviceInfo(
+                id: id,
+                name: devName,
+                channels: ch,
+                sampleRate: nominalRate(id)
+            )
+        }
+    }
+
+    static func preferredBlackHole() -> AudioDeviceInfo? {
+        inputDevices().first(where: \.isBlackHole)
+    }
+
+    static func microphones(from devices: [AudioDeviceInfo]? = nil) -> [AudioDeviceInfo] {
+        (devices ?? inputDevices()).filter { !$0.isLoopback }
+    }
+
+    static func preferredMicrophone(from devices: [AudioDeviceInfo]? = nil) -> AudioDeviceInfo? {
+        let mics = microphones(from: devices)
+        if let id = defaultDevice(selector: kAudioHardwarePropertyDefaultInputDevice),
+           let match = mics.first(where: { $0.id == id }) {
+            return match
+        }
+        return mics.first
+    }
+
+    static func defaultOutput() -> AudioDeviceID? {
+        defaultDevice(selector: kAudioHardwarePropertyDefaultOutputDevice)
+    }
+
+    static func defaultInput() -> AudioDeviceID? {
+        defaultDevice(selector: kAudioHardwarePropertyDefaultInputDevice)
+    }
+
+    static func name(of id: AudioDeviceID) -> String? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioObjectPropertyName,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr,
+              let value else { return nil }
+        return value.takeRetainedValue() as String
+    }
+
+    static func nominalRate(_ id: AudioDeviceID) -> Int {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyNominalSampleRate,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var rate: Float64 = 0
+        var size = UInt32(MemoryLayout<Float64>.size)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &rate) == noErr else { return 48000 }
+        return Int(rate.rounded())
+    }
+
+    private static func defaultDevice(selector: AudioObjectPropertySelector) -> AudioDeviceID? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: selector,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var id = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id) == noErr,
+              id != 0 else { return nil }
+        return id
+    }
+
+    private static func allDeviceIDs() -> [AudioDeviceID] {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr,
+              size > 0 else { return [] }
+        let count = Int(size) / MemoryLayout<AudioDeviceID>.size
+        var ids = [AudioDeviceID](repeating: 0, count: count)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids) == noErr else {
+            return []
+        }
+        return ids
+    }
+
+    private static func channelCount(_ id: AudioDeviceID, scope: AudioObjectPropertyScope) -> Int {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreamConfiguration,
+            mScope: scope,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr, size > 0 else { return 0 }
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
+        defer { raw.deallocate() }
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, raw) == noErr else { return 0 }
+        let list = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
+        return list.reduce(0) { $0 + Int($1.mNumberChannels) }
+    }
 }
 
 /// Wire constants matching Tethertone protocol v1 (big-endian 8-byte header, little-endian PCM).
@@ -109,11 +363,22 @@ struct AudioClientStats: Codable, Sendable {
     let speed: Double
 }
 
-struct AudioClientSnapshot: Equatable, Sendable {
+struct AudioClientSnapshot: Identifiable, Equatable, Sendable {
+    let id: ObjectIdentifier
     var name: String
     var rttMs: Double
     var bufferMs: Int
     var underruns: Int
     var lost: Int
     var speed: Double
+    var duplex: Bool = false
+    var mode: AudioStreamMode = AudioStreamMode()
+    var isUSB: Bool = false
+}
+
+struct AudioUpStreamInfo: Equatable, Sendable {
+    let deviceName: String
+    let source: AudioUpSource
+    let sampleRate: Int
+    let channels: Int
 }

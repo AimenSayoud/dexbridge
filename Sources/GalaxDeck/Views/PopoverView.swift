@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 private enum PopoverTab: String, CaseIterable, Identifiable {
     case cockpit = "Cockpit"
     case display = "Display"
+    case audio = "Audio"
     case system = "System"
 
     var id: String { rawValue }
@@ -12,6 +13,7 @@ private enum PopoverTab: String, CaseIterable, Identifiable {
         switch self {
         case .cockpit: return "square.grid.2x2"
         case .display: return "display"
+        case .audio: return "waveform"
         case .system: return "cpu"
         }
     }
@@ -51,6 +53,8 @@ struct PopoverView: View {
                     cockpitTab
                 case .display:
                     displayTab
+                case .audio:
+                    AudioConsoleView(viewModel: viewModel)
                 case .system:
                     systemTab
                 }

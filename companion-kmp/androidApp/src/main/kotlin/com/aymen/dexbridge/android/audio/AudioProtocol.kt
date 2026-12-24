@@ -15,6 +15,7 @@ object AudioProto {
     const val STATS: Byte = 3
     const val BYE: Byte = 4
     const val CONTROL: Byte = 5
+    const val CAP_DUPLEX = "duplex"
 
     val json = Json {
         ignoreUnknownKeys = true
@@ -75,3 +76,19 @@ data class AudioClientStats(
     val lost: Int,
     val speed: Double
 )
+
+@Serializable
+data class AudioControlMessage(
+    val t: String,
+    val down: Boolean? = null,
+    val up: String? = null,
+    val upRate: Int? = null,
+    val upCh: Int? = null,
+    val reason: String? = null
+) {
+    companion object {
+        const val KIND_MODE = "mode"
+        const val KIND_SET_MODE = "set_mode"
+        const val KIND_REFUSED = "refused"
+    }
+}

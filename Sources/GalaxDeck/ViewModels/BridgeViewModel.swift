@@ -1,8 +1,26 @@
 import AppKit
+import CoreAudio
 import Foundation
 import Observation
 @preconcurrency import UserNotifications
 import UniformTypeIdentifiers
+
+private final class UpstreamPlayerBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _player: UpstreamPlayer?
+
+    var player: UpstreamPlayer? {
+        get { lock.lock(); defer { lock.unlock() }; return _player }
+        set { lock.lock(); defer { lock.unlock() }; _player = newValue }
+    }
+
+    func push(_ pcm: Data) {
+        lock.lock()
+        let p = _player
+        lock.unlock()
+        p?.push(pcm)
+    }
+}
 
 struct ReceivedPhoneFile: Identifiable, Equatable, Sendable {
     let id = UUID()
@@ -39,6 +57,19 @@ final class BridgeViewModel {
     var isPhoneMicActive: Bool = false
     var isMacAudioToPhoneActive: Bool = false
     var macAudioClients: [AudioClientSnapshot] = []
+    var audioMode: AudioStreamMode = AudioStreamMode()
+    var audioInputDevices: [AudioDeviceInfo] = []
+    var audioMonitorOutputDevices: [AudioDeviceInfo] = []
+    var audioAllOutputDevices: [AudioDeviceInfo] = []
+    var selectedAudioInputID: AudioDeviceID?
+    var selectedMonitorOutputID: AudioDeviceID?
+    var selectedUpstreamOutputID: AudioDeviceID?
+    var audioDownLevel: Float = 0
+    var audioUpLevel: Float = 0
+    var audioProblem: String?
+    var audioLoopWarning: String?
+    var activeAudioUpStream: AudioUpStreamInfo?
+    var isAudioTestToneActive: Bool = false
     var isRemoteTunnelActive: Bool = false
     var remoteTunnelURL: String?
     var isAccessibilityMissingForZoom: Bool = false
@@ -88,6 +119,9 @@ final class BridgeViewModel {
     private var mainSessionID: UUID?
     private var micProcess: SupervisedProcess?
     private var audioBridgeServer: AudioBridgeServer?
+    private var audioSource: (any AudioSource)?
+    private var monitorPlayback: MonitorPlayback?
+    private let upstreamPlayerBox = UpstreamPlayerBox()
     private var systemAudioCapture: SystemAudioCapture?
     private var hadAudioClient = false
     private let dropFolderWatcher = DropFolderWatcher()
@@ -440,6 +474,123 @@ final class BridgeViewModel {
         }
     }
 
+    func refreshAudioDevices() {
+        let inputs = AudioDevices.inputDevices()
+        audioInputDevices = inputs
+        audioMonitorOutputDevices = AudioDevices.outputDevices(includeLoopback: false)
+        audioAllOutputDevices = AudioDevices.outputDevices(includeLoopback: true)
+        if config.audioSourceKind == .blackhole {
+            if selectedAudioInputID == nil || !inputs.contains(where: { $0.id == selectedAudioInputID }) {
+                selectedAudioInputID = AudioDevices.preferredBlackHole()?.id ?? inputs.first?.id
+            }
+        } else if config.audioSourceKind == .microphone {
+            if selectedAudioInputID == nil || !inputs.contains(where: { $0.id == selectedAudioInputID }) {
+                selectedAudioInputID = AudioDevices.preferredMicrophone(from: inputs)?.id ?? inputs.first?.id
+            }
+        }
+        updateAudioLoopGuard()
+    }
+
+    func selectAudioSourceKind(_ kind: AudioCaptureSourceKind) {
+        guard config.audioSourceKind != kind else { return }
+        config.audioSourceKind = kind
+        isAudioTestToneActive = false
+        refreshAudioDevices()
+        if isMacAudioToPhoneActive {
+            stopMacAudioToPhone()
+            startMacAudioToPhone()
+        }
+    }
+
+    func toggleAudioTestTone() {
+        isAudioTestToneActive.toggle()
+        if isMacAudioToPhoneActive {
+            stopMacAudioToPhone()
+            startMacAudioToPhone()
+        } else if isAudioTestToneActive {
+            startMacAudioToPhone()
+        }
+    }
+
+    func setAudioMonitorEnabled(_ enabled: Bool) {
+        config.audioMonitor = enabled
+        if isMacAudioToPhoneActive && config.audioSourceKind == .blackhole && !isAudioTestToneActive {
+            if enabled {
+                let fmt = audioSource?.format ?? AudioStreamFormat()
+                let mon = MonitorPlayback(format: fmt)
+                mon.volume = Float(config.audioMonitorVolume)
+                try? mon.start(deviceID: selectedMonitorOutputID)
+                monitorPlayback = mon
+            } else {
+                monitorPlayback?.stop()
+                monitorPlayback = nil
+            }
+        }
+    }
+
+    func setAudioMonitorVolume(_ vol: Double) {
+        config.audioMonitorVolume = vol
+        monitorPlayback?.volume = Float(vol)
+    }
+
+    func setAudioUpstreamOutputID(_ id: AudioDeviceID?) {
+        selectedUpstreamOutputID = id
+        updateAudioLoopGuard()
+        if let info = activeAudioUpStream {
+            restartUpstreamPlayer(info: info)
+        }
+    }
+
+    func setAudioUpstreamVolume(_ vol: Double) {
+        config.audioUpstreamVolume = vol
+        upstreamPlayerBox.player?.volume = Float(vol)
+    }
+
+    func setDuplexAudioMode(_ newMode: AudioStreamMode) {
+        audioMode = newMode
+        audioProblem = nil
+        updateAudioLoopGuard()
+        if !isMacAudioToPhoneActive {
+            startMacAudioToPhone()
+            return
+        }
+        audioBridgeServer?.requestMode(newMode)
+    }
+
+    private func updateAudioLoopGuard() {
+        let upTargetID = selectedUpstreamOutputID ?? AudioDevices.defaultOutput()
+        var reason: String? = nil
+        if !isAudioTestToneActive {
+            if config.audioSourceKind == .system {
+                let defaultOut = AudioDevices.defaultOutput()
+                if upTargetID == defaultOut && !audioMonitorOutputDevices.isEmpty {
+                    reason = "Playing phone audio to Default Output while capturing Screen Recording creates a feedback loop. Pick BlackHole 2ch (or switch Capture Source to BlackHole 2ch)."
+                }
+            } else if config.audioSourceKind == .blackhole, let capID = selectedAudioInputID, capID == upTargetID {
+                reason = "Phone audio cannot output to the same BlackHole device being captured. Pick Mac Speakers for Upstream Output."
+            }
+        }
+        audioLoopWarning = reason
+        audioBridgeServer?.setUpBlockedReason(reason)
+    }
+
+    private func restartUpstreamPlayer(info: AudioUpStreamInfo) {
+        upstreamPlayerBox.player?.stop()
+        upstreamPlayerBox.player = nil
+        let player = UpstreamPlayer(sampleRate: info.sampleRate, channels: info.channels, targetMs: 60)
+        player.volume = Float(config.audioUpstreamVolume)
+        player.onLevel = { [weak self] lvl in
+            Task { @MainActor [weak self] in self?.audioUpLevel = lvl }
+        }
+        do {
+            try player.start(deviceID: selectedUpstreamOutputID)
+            upstreamPlayerBox.player = player
+        } catch {
+            audioProblem = error.localizedDescription
+            appendLog(.error, "Upstream player failed: \(error.localizedDescription)")
+        }
+    }
+
     func toggleMacAudioToPhone() {
         if isMacAudioToPhoneActive {
             stopMacAudioToPhone()
@@ -449,13 +600,49 @@ final class BridgeViewModel {
     }
 
     private func startMacAudioToPhone() {
-        guard companionDeviceName != nil else {
-            showFeedback("Pair/connect Android companion app first")
-            return
+        refreshAudioDevices()
+        audioProblem = nil
+
+        if config.audioPreferUSB, let adb = resolvedAdbPath, let serial = activeSerial {
+            Task {
+                _ = try? await ProcessRunner.run(
+                    executable: adb,
+                    arguments: ["-s", serial, "reverse", "tcp:\(AudioProto.port)", "tcp:\(AudioProto.port)"]
+                )
+            }
         }
+
+        let source: any AudioSource
+        if isAudioTestToneActive {
+            source = TestToneSource()
+        } else {
+            switch config.audioSourceKind {
+            case .blackhole:
+                guard let bhID = selectedAudioInputID ?? AudioDevices.preferredBlackHole()?.id else {
+                    let msg = AudioCaptureError.missingBlackHole.localizedDescription
+                    audioProblem = msg
+                    showFeedback(msg)
+                    appendLog(.error, msg)
+                    return
+                }
+                selectedAudioInputID = bhID
+                source = DeviceCapture(deviceID: bhID, blockFrames: 480, mono: false, content: "loopback")
+            case .microphone:
+                guard let micID = selectedAudioInputID ?? AudioDevices.preferredMicrophone()?.id else {
+                    audioProblem = "No microphone input device found."
+                    showFeedback(audioProblem!)
+                    return
+                }
+                selectedAudioInputID = micID
+                source = DeviceCapture(deviceID: micID, blockFrames: 480, mono: true, content: "mic")
+            case .system:
+                source = SystemAudioCapture()
+            }
+        }
+
         let server = AudioBridgeServer(tokenProvider: { [companionServer] in
             companionServer.pairingToken
-        })
+        }, format: source.format)
         hadAudioClient = false
         server.onClientsChanged = { [weak self] clients in
             Task { @MainActor [weak self] in
@@ -466,26 +653,69 @@ final class BridgeViewModel {
                     self.hadAudioClient = true
                     if wasEmpty, let c = clients.first {
                         let ppm = Int(((c.speed - 1.0) * 1_000_000).rounded())
-                        self.appendLog(.success, "Audio client \(c.name) connected (buf \(c.bufferMs)ms, RTT \(String(format: "%.1f", c.rttMs))ms, drift \(ppm)ppm)")
+                        let via = c.isUSB ? "USB" : "Wi-Fi"
+                        self.appendLog(.success, "Audio client \(c.name) connected via \(via) (buf \(c.bufferMs)ms, RTT \(String(format: "%.1f", c.rttMs))ms, drift \(ppm)ppm)")
+                    }
+                    if self.audioMode.up != .off {
+                        self.audioBridgeServer?.requestMode(self.audioMode)
                     }
                 } else if self.hadAudioClient && self.isMacAudioToPhoneActive {
-                    self.appendLog(.info, "Audio client disconnected — auto-pausing Mac system audio capture.")
+                    self.appendLog(.info, "Audio client disconnected — auto-pausing audio engine.")
                     self.stopMacAudioToPhone()
                 }
             }
         }
+        server.onUpStreamStarted = { [weak self] info in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.activeAudioUpStream = info
+                self.restartUpstreamPlayer(info: info)
+                self.appendLog(.success, "Phone \(info.source.title) streaming to Mac (\(info.sampleRate) Hz, \(info.channels)ch)")
+            }
+        }
+        server.onUpStreamStopped = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.upstreamPlayerBox.player?.stop()
+                self.upstreamPlayerBox.player = nil
+                self.activeAudioUpStream = nil
+                self.audioUpLevel = 0
+            }
+        }
+        let box = self.upstreamPlayerBox
+        server.onUpAudio = { pcm in
+            box.push(pcm)
+        }
+        server.onRefused = { [weak self] _, reason in
+            Task { @MainActor [weak self] in
+                self?.audioProblem = reason
+                self?.appendLog(.warning, "Audio refused: \(reason)")
+            }
+        }
         server.onError = { [weak self] err in
             Task { @MainActor [weak self] in
+                self?.audioProblem = err
                 self?.appendLog(.warning, err)
             }
         }
 
-        let capture = SystemAudioCapture()
-        capture.onBlock = { [weak server] pcm in
-            server?.broadcast(pcm)
+        var monitor: MonitorPlayback? = nil
+        if !isAudioTestToneActive && config.audioSourceKind == .blackhole && config.audioMonitor {
+            let m = MonitorPlayback(format: source.format)
+            m.volume = Float(config.audioMonitorVolume)
+            monitor = m
         }
-        capture.onFailure = { [weak self] error in
+
+        source.onBlock = { [weak server, weak monitor] pcm in
+            server?.broadcast(pcm)
+            monitor?.push(pcm)
+        }
+        source.onLevel = { [weak self] lvl in
+            Task { @MainActor [weak self] in self?.audioDownLevel = lvl }
+        }
+        source.onFailure = { [weak self] error in
             Task { @MainActor [weak self] in
+                self?.audioProblem = error.localizedDescription
                 self?.appendLog(.error, error.localizedDescription)
                 self?.showFeedback(error.localizedDescription)
                 self?.stopMacAudioToPhone()
@@ -494,31 +724,51 @@ final class BridgeViewModel {
 
         server.start()
         do {
-            try capture.start()
+            try source.start()
+            server.format = source.format
+            if let monitor {
+                try? monitor.start(deviceID: selectedMonitorOutputID)
+            }
             audioBridgeServer = server
-            systemAudioCapture = capture
+            audioSource = source
+            systemAudioCapture = source as? SystemAudioCapture
+            monitorPlayback = monitor
             isMacAudioToPhoneActive = true
-            companionServer.sendMacAudioStream(enabled: true, port: AudioProto.port)
-            appendLog(.info, "Streaming Mac system audio → Phone on TCP :\(AudioProto.port) (no ADB)")
-            showFeedback("Mac audio → Phone active")
+            updateAudioLoopGuard()
+            if companionDeviceName != nil {
+                companionServer.sendMacAudioStream(enabled: true, port: AudioProto.port)
+            }
+            let srcLabel = isAudioTestToneActive ? "440 Hz Test Tone" : config.audioSourceKind.title
+            appendLog(.info, "Audio Engine started (\(srcLabel)) on TCP :\(AudioProto.port)")
+            showFeedback("Audio active · \(srcLabel)")
         } catch {
             server.stop()
+            audioProblem = error.localizedDescription
             appendLog(.error, error.localizedDescription)
             showFeedback(error.localizedDescription)
         }
     }
 
     private func stopMacAudioToPhone() {
-        systemAudioCapture?.stop()
+        upstreamPlayerBox.player?.stop()
+        upstreamPlayerBox.player = nil
+        activeAudioUpStream = nil
+        monitorPlayback?.stop()
+        monitorPlayback = nil
+        audioSource?.stop()
+        audioSource = nil
         systemAudioCapture = nil
         audioBridgeServer?.stop()
         audioBridgeServer = nil
         macAudioClients = []
+        audioDownLevel = 0
+        audioUpLevel = 0
+        isAudioTestToneActive = false
         if isMacAudioToPhoneActive {
             isMacAudioToPhoneActive = false
             companionServer.sendMacAudioStream(enabled: false, port: AudioProto.port)
-            appendLog(.info, "Stopped Mac audio → Phone stream")
-            showFeedback("Mac audio → Phone stopped")
+            appendLog(.info, "Stopped Audio Engine")
+            showFeedback("Audio Engine stopped")
         }
     }
 
@@ -1592,7 +1842,7 @@ final class BridgeViewModel {
         let placement = resolveMainWindowPlacement()
         let isWireless = serial.contains(":")
         let effectiveBitrate = (isWireless && config.autoBitrateGuard) ? min(config.bitrateMbps, 8) : config.bitrateMbps
-        let args = config.buildScrcpyArguments(
+        var args = config.buildScrcpyArguments(
             serial: serial,
             startAppPackage: startAppPackage,
             recordFileURL: recordURL,
@@ -1600,6 +1850,12 @@ final class BridgeViewModel {
             fullscreen: placement.fullscreen,
             effectiveBitrateMbps: effectiveBitrate
         )
+        if isMacAudioToPhoneActive {
+            args.removeAll { $0.hasPrefix("--audio-source=") || $0 == "--audio-dup" || $0.hasPrefix("--audio-buffer=") }
+            if !args.contains("--no-audio") {
+                args.append("--no-audio")
+            }
+        }
         appendLog(.info, "Launching: \(scrcpyBinary) \(args.joined(separator: " "))")
 
         do {

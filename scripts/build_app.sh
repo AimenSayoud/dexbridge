@@ -47,9 +47,9 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.3</string>
+    <string>1.1.0</string>
     <key>CFBundleVersion</key>
-    <string>3</string>
+    <string>4</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
@@ -59,11 +59,30 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>GalaxDeck connects to your Android phone over Wi-Fi/Hotspot via ADB and scrcpy.</string>
+    <string>GalaxDeck connects to your Android phone over Wi-Fi/Hotspot via ADB, scrcpy, and AudioBridge.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>GalaxDeck captures audio from BlackHole 2ch or your microphone to stream low-latency audio to your Android phone.</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>GalaxDeck optionally captures Mac system audio directly via ScreenCaptureKit when BlackHole 2ch is not selected.</string>
 </dict>
 </plist>
 EOF
 
-codesign --force --deep --sign - "$APP_BUNDLE"
+# Sign with a stable local identity so macOS keeps Accessibility, Microphone,
+# and Screen Recording permissions across rebuilds.
+SIGN_ID=""
+if security find-identity -v -p codesigning 2>/dev/null | grep -q "GalaxDeck Local Signing"; then
+    SIGN_ID="GalaxDeck Local Signing"
+elif security find-identity -v -p codesigning 2>/dev/null | grep -q "Tethertone Local Signing"; then
+    SIGN_ID="Tethertone Local Signing"
+fi
+
+if [[ -n "$SIGN_ID" ]]; then
+    echo "Signing with stable identity: $SIGN_ID"
+    codesign --force --deep --sign "$SIGN_ID" "$APP_BUNDLE"
+else
+    echo "Signing ad-hoc (run ./scripts/make_signing_identity.sh once for persistent permissions)"
+    codesign --force --deep --sign - "$APP_BUNDLE"
+fi
 
 echo "Packaged: $APP_BUNDLE"

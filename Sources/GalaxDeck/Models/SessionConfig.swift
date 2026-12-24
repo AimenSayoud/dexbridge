@@ -112,6 +112,11 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var autoClipboardSyncEnabled: Bool? = true
     var autoStartRemoteTunnelEnabled: Bool? = false
     var dropFolderEnabled: Bool? = false
+    var audioSourceKindRaw: String? = AudioCaptureSourceKind.blackhole.rawValue
+    var audioMonitorEnabled: Bool? = true
+    var audioMonitorVolumeValue: Double? = 1.0
+    var audioUpstreamVolumeValue: Double? = 1.0
+    var audioPreferUSBEnabled: Bool? = true
     var androidPointerSpeedValue: Int? = 0
     var androidScrollSpeedValue: Int? = 3
     var targetDisplayName: String = "Auto"
@@ -159,6 +164,31 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var dropFolderSync: Bool {
         get { dropFolderEnabled ?? false }
         set { dropFolderEnabled = newValue }
+    }
+
+    var audioSourceKind: AudioCaptureSourceKind {
+        get { audioSourceKindRaw.flatMap(AudioCaptureSourceKind.init(rawValue:)) ?? .blackhole }
+        set { audioSourceKindRaw = newValue.rawValue }
+    }
+
+    var audioMonitor: Bool {
+        get { audioMonitorEnabled ?? true }
+        set { audioMonitorEnabled = newValue }
+    }
+
+    var audioMonitorVolume: Double {
+        get { audioMonitorVolumeValue ?? 1.0 }
+        set { audioMonitorVolumeValue = min(max(newValue, 0.0), 1.0) }
+    }
+
+    var audioUpstreamVolume: Double {
+        get { audioUpstreamVolumeValue ?? 1.0 }
+        set { audioUpstreamVolumeValue = min(max(newValue, 0.0), 1.0) }
+    }
+
+    var audioPreferUSB: Bool {
+        get { audioPreferUSBEnabled ?? true }
+        set { audioPreferUSBEnabled = newValue }
     }
 
     var desktopMouseBindings: Bool {

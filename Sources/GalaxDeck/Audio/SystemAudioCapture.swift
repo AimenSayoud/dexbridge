@@ -22,6 +22,7 @@ enum SystemAudioCaptureError: LocalizedError {
 final class SystemAudioCapture: NSObject, AudioSource, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     let format = AudioStreamFormat(sampleRate: 48000, channels: 2, blockFrames: 480, content: "system")
     var onBlock: (@Sendable (Data) -> Void)?
+    var onLevel: (@Sendable (Float) -> Void)?
     var onFailure: (@Sendable (Error) -> Void)?
 
     private let queue = DispatchQueue(label: "com.aymen.galaxdeck.system-audio")
@@ -127,12 +128,15 @@ final class SystemAudioCapture: NSObject, AudioSource, SCStreamOutput, SCStreamD
             return UnsafePointer(data.assumingMemoryBound(to: Float32.self))
         }
 
+        var peak: Float = 0
         var pcm = Data(count: frames * wanted * 2)
         pcm.withUnsafeMutableBytes { raw in
             let out = raw.bindMemory(to: Int16.self)
             for frame in 0..<frames {
                 for channel in 0..<wanted {
                     let sample = planes[channel][frame]
+                    let mag = abs(sample)
+                    if mag > peak { peak = mag }
                     out[frame * wanted + channel] = Int16(max(-1.0, min(1.0, sample)) * 32767.0)
                 }
             }
@@ -145,5 +149,6 @@ final class SystemAudioCapture: NSObject, AudioSource, SCStreamOutput, SCStreamD
             accumulator.removeFirst(blockBytes)
             onBlock?(block)
         }
+        onLevel?(min(peak, 1.0))
     }
 }
