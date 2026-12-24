@@ -55,6 +55,8 @@ struct PopoverView: View {
                     systemTab
                 }
             }
+
+            bottomStatusBar
         }
         .padding(14)
         .frame(width: 404)
@@ -87,7 +89,7 @@ struct PopoverView: View {
                 Text("GalaxDeck")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.white)
-                Text("S22 PLUS · WIRELESS CONSOLE")
+                Text("SAMSUNG GALAXY · CONTINUITY CONSOLE")
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                     .foregroundStyle(DexTheme.cyan.opacity(0.85))
             }
@@ -123,7 +125,7 @@ struct PopoverView: View {
             .help("Refresh network & ADB")
 
             Button {
-                viewModel.stopSession()
+                viewModel.shutdownForQuit()
                 NSApplication.shared.terminate(nil)
             } label: {
                 Image(systemName: "power")
@@ -146,7 +148,15 @@ struct PopoverView: View {
                             .foregroundStyle(.white)
                             .lineLimit(1)
                         HStack(spacing: 5) {
-                            DexMetricPill(icon: "wifi", value: viewModel.effectiveTargetIP)
+                            if let transport = viewModel.companionTransport, viewModel.companionDeviceName != nil {
+                                DexMetricPill(
+                                    icon: transport == .tunnel ? "globe" : "wifi",
+                                    value: transport == .tunnel ? "Cloudflare Online" : "Wi-Fi App",
+                                    color: transport == .tunnel ? DexTheme.cyan : DexTheme.emerald
+                                )
+                            } else {
+                                DexMetricPill(icon: "wifi", value: viewModel.effectiveTargetIP)
+                            }
                             if let device = viewModel.connectedDevices.first(where: { $0.isReady }) {
                                 DexMetricPill(icon: "iphone", value: device.model ?? device.serial, color: DexTheme.emerald)
                             }
@@ -1107,14 +1117,88 @@ struct PopoverView: View {
     private var statusDot: some View {
         switch viewModel.status {
         case .idle:
-            Circle().fill(.white.opacity(0.35)).frame(width: 9, height: 9)
+            if viewModel.companionDeviceName != nil {
+                Circle()
+                    .fill(viewModel.companionTransport == .tunnel ? DexTheme.cyan : DexTheme.emerald)
+                    .frame(width: 9, height: 9)
+                    .shadow(color: (viewModel.companionTransport == .tunnel ? DexTheme.cyan : DexTheme.emerald).opacity(0.8), radius: 4)
+            } else if viewModel.isRemoteTunnelActive && viewModel.remoteTunnelURL != nil {
+                Circle()
+                    .fill(DexTheme.amber)
+                    .frame(width: 9, height: 9)
+            } else {
+                Circle().fill(.white.opacity(0.35)).frame(width: 9, height: 9)
+            }
         case .waitingForPhone, .launchingScrcpy:
             ProgressView().controlSize(.small)
         case .running:
-            Circle().fill(DexTheme.emerald).frame(width: 9, height: 9)
+            Circle()
+                .fill(DexTheme.emerald)
+                .frame(width: 9, height: 9)
+                .shadow(color: DexTheme.emerald.opacity(0.8), radius: 4)
         case .error:
             Circle().fill(DexTheme.coral).frame(width: 9, height: 9)
         }
+    }
+
+    private var bottomStatusBar: some View {
+        HStack(spacing: 8) {
+            // Link indicator
+            HStack(spacing: 5) {
+                let isDex = viewModel.activeSerial != nil && viewModel.status.isBusy
+                let isCompanion = viewModel.companionDeviceName != nil
+                let isTunnel = viewModel.companionTransport == .tunnel
+                let color: Color = isDex ? DexTheme.emerald : (isCompanion ? (isTunnel ? DexTheme.cyan : DexTheme.emerald) : (viewModel.isRemoteTunnelActive ? DexTheme.amber : .white.opacity(0.35)))
+                let label: String = isDex ? "DeX" : (isCompanion ? (isTunnel ? "Online" : "Wi-Fi") : (viewModel.isRemoteTunnelActive ? "CF Wait" : "Offline"))
+                Circle().fill(color).frame(width: 6, height: 6)
+                Text(label)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+
+            Divider().frame(height: 10).overlay(DexTheme.border)
+
+            // Cloudflare indicator
+            Button {
+                viewModel.toggleRemoteTunnel()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "globe")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(viewModel.remoteTunnelURL != nil ? DexTheme.cyan : (viewModel.isRemoteTunnelActive ? DexTheme.amber : .white.opacity(0.45)))
+                    Text(viewModel.remoteTunnelURL != nil ? "CF Live" : (viewModel.isRemoteTunnelActive ? "CF..." : "CF Off"))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+            }
+            .buttonStyle(.plain)
+            .help("Toggle Cloudflare Remote Link")
+
+            Divider().frame(height: 10).overlay(DexTheme.border)
+
+            // Clipboard sync indicator
+            HStack(spacing: 4) {
+                Image(systemName: "doc.on.clipboard")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(viewModel.config.autoClipboardSync && viewModel.companionDeviceName != nil ? DexTheme.emerald : .white.opacity(0.45))
+                if let preview = viewModel.lastClipPreview, let dir = viewModel.lastClipDirection {
+                    Text("\(dir == "Phone → Mac" ? "↓" : "↑") \(preview)")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(1)
+                } else {
+                    Text(viewModel.config.autoClipboardSync ? "Clip Ready" : "Clip Manual")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(DexTheme.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(DexTheme.borderSubtle, lineWidth: 1))
     }
 
     private var stopButtonTitle: String {

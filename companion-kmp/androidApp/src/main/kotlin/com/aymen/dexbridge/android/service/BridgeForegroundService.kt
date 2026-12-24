@@ -33,28 +33,64 @@ class BridgeForegroundService : Service() {
     private var telemetryJob: Job? = null
     private var incomingJob: Job? = null
     private var stateJob: Job? = null
+    private var clipboardManager: ClipboardManager? = null
+    private var lastSyncedClip: String? = null
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        val app = application as? GalaxDeckCompanionApp ?: return@OnPrimaryClipChangedListener
+        pushLocalClipboardIfChanged(app)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val app = application as GalaxDeckCompanionApp
-        val host = intent?.getStringExtra(EXTRA_HOST)
-        val port = intent?.getIntExtra(EXTRA_PORT, BridgeMessage.DEFAULT_PORT) ?: BridgeMessage.DEFAULT_PORT
-        val token = intent?.getStringExtra(EXTRA_TOKEN)
+        val prefs = getSharedPreferences("galaxdeck_pairing", Context.MODE_PRIVATE)
+        val host = intent?.getStringExtra(EXTRA_HOST) ?: prefs.getString("host", null)
+        val port = intent?.getIntExtra(EXTRA_PORT, BridgeMessage.DEFAULT_PORT)
+            ?: prefs.getInt("port", BridgeMessage.DEFAULT_PORT)
+        val token = intent?.getStringExtra(EXTRA_TOKEN) ?: prefs.getString("token", null)
+        val remoteUrl = intent?.getStringExtra(EXTRA_REMOTE_URL) ?: prefs.getString("remote_url", null)
 
         startForeground(NOTIFICATION_ID, buildNotification("Connecting to Mac..."))
 
-        if (!host.isNullOrBlank()) {
-            if (!token.isNullOrBlank()) {
-                app.bridgeClient.setPairingToken(token)
-            }
-            app.bridgeClient.connect(host, port)
+        if (!token.isNullOrBlank()) {
+            app.bridgeClient.setPairingToken(token)
+        }
+        if (!remoteUrl.isNullOrBlank()) {
+            app.bridgeClient.setRemoteWssUrl(remoteUrl)
+        }
+        if (!host.isNullOrBlank() || !remoteUrl.isNullOrBlank()) {
+            app.bridgeClient.connect(host.orEmpty(), port, remoteUrl)
         }
 
+        registerClipboardListener()
         startTelemetryLoop(app)
         startIncomingListener(app)
         observeConnectionState(app)
         return START_STICKY
+    }
+
+    private fun registerClipboardListener() {
+        if (clipboardManager != null) return
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        clipboardManager = cm
+        runCatching { cm.addPrimaryClipChangedListener(clipListener) }
+    }
+
+    private fun pushLocalClipboardIfChanged(app: GalaxDeckCompanionApp) {
+        if (app.bridgeClient.connectionState.value !is ConnectionState.Connected) return
+        val cm = clipboardManager ?: return
+        val text = runCatching {
+            cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+        }.getOrDefault("")
+        if (text.isEmpty() || text == lastSyncedClip) return
+        lastSyncedClip = text
+        app.bridgeClient.send(
+            BridgeMessage.SharePayload(
+                kind = BridgeMessage.SharePayload.Kind.CLIPBOARD,
+                content = text
+            )
+        )
     }
 
     private fun observeConnectionState(app: GalaxDeckCompanionApp) {
@@ -63,8 +99,16 @@ class BridgeForegroundService : Service() {
         stateJob = serviceScope.launch {
             app.bridgeClient.connectionState.collect { state ->
                 val text = when (state) {
-                    is ConnectionState.Connected -> "Connected to Mac (${state.host})"
-                    is ConnectionState.Connecting -> "Connecting to ${state.host}..."
+                    is ConnectionState.Connected -> if (state.isRemote) {
+                        "Online via Cloudflare (${state.host})"
+                    } else {
+                        "Connected on Wi-Fi (${state.host})"
+                    }
+                    is ConnectionState.Connecting -> if (state.isRemote) {
+                        "Connecting online (Cloudflare)..."
+                    } else {
+                        "Connecting to ${state.host}..."
+                    }
                     ConnectionState.Discovering -> "Searching for Mac..."
                     is ConnectionState.Error -> "Retrying (${state.message})..."
                     ConnectionState.Disconnected -> "Disconnected"
@@ -83,6 +127,7 @@ class BridgeForegroundService : Service() {
                         if (msg.kind == BridgeMessage.SharePayload.Kind.CLIPBOARD ||
                             msg.kind == BridgeMessage.SharePayload.Kind.TEXT
                         ) {
+                            lastSyncedClip = msg.content.trim()
                             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("GalaxDeck", msg.content))
                         }
@@ -192,6 +237,8 @@ class BridgeForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        runCatching { clipboardManager?.removePrimaryClipChangedListener(clipListener) }
+        clipboardManager = null
         (application as? GalaxDeckCompanionApp)?.audioStreamClient?.stop()
         telemetryJob?.cancel()
         incomingJob?.cancel()
@@ -205,6 +252,7 @@ class BridgeForegroundService : Service() {
         private const val EXTRA_HOST = "extra_host"
         private const val EXTRA_PORT = "extra_port"
         private const val EXTRA_TOKEN = "extra_token"
+        private const val EXTRA_REMOTE_URL = "extra_remote_url"
         @Volatile
         var latestNowPlaying: BridgeMessage.NowPlaying? = null
 
@@ -215,13 +263,17 @@ class BridgeForegroundService : Service() {
             context: Context,
             host: String,
             port: Int = BridgeMessage.DEFAULT_PORT,
-            token: String? = null
+            token: String? = null,
+            remoteUrl: String? = null
         ) {
             val intent = Intent(context, BridgeForegroundService::class.java).apply {
                 putExtra(EXTRA_HOST, host)
                 putExtra(EXTRA_PORT, port)
                 if (!token.isNullOrBlank()) {
                     putExtra(EXTRA_TOKEN, token)
+                }
+                if (!remoteUrl.isNullOrBlank()) {
+                    putExtra(EXTRA_REMOTE_URL, remoteUrl)
                 }
             }
             context.startForegroundService(intent)

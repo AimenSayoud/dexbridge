@@ -109,6 +109,8 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var autoTransportProfileEnabled: Bool? = true
     var autoFitDexWindowsEnabled: Bool? = true
     var imageClipboardSyncEnabled: Bool? = false
+    var autoClipboardSyncEnabled: Bool? = true
+    var autoStartRemoteTunnelEnabled: Bool? = false
     var dropFolderEnabled: Bool? = false
     var androidPointerSpeedValue: Int? = 0
     var androidScrollSpeedValue: Int? = 3
@@ -142,6 +144,16 @@ struct SessionConfig: Codable, Equatable, Sendable {
     var imageClipboardSync: Bool {
         get { imageClipboardSyncEnabled ?? false }
         set { imageClipboardSyncEnabled = newValue }
+    }
+
+    var autoClipboardSync: Bool {
+        get { autoClipboardSyncEnabled ?? true }
+        set { autoClipboardSyncEnabled = newValue }
+    }
+
+    var autoStartRemoteTunnel: Bool {
+        get { autoStartRemoteTunnelEnabled ?? false }
+        set { autoStartRemoteTunnelEnabled = newValue }
     }
 
     var dropFolderSync: Bool {

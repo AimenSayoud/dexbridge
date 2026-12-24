@@ -39,4 +39,11 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         viewModel.refreshPermissions()
     }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            viewModel.autoSyncClipboardIfFocused()
+        }
+    }
 }

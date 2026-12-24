@@ -317,16 +317,16 @@ private fun HeaderBar(
     telemetry: BridgeMessage.Telemetry
 ) {
     val dotColor = when (state) {
-        is ConnectionState.Connected -> DexColors.Emerald
+        is ConnectionState.Connected -> if (state.isRemote) DexColors.Cyan else DexColors.Emerald
         is ConnectionState.Connecting, ConnectionState.Discovering -> DexColors.Amber
         is ConnectionState.Error -> DexColors.Coral
         ConnectionState.Disconnected -> DexColors.TextMuted
     }
     val pillText = when (state) {
-        is ConnectionState.Connected -> pairedMacName ?: state.host
-        is ConnectionState.Connecting -> "CONNECTING"
+        is ConnectionState.Connected -> if (state.isRemote) "ONLINE · CF" else (pairedMacName ?: "WI-FI LINK")
+        is ConnectionState.Connecting -> if (state.isRemote) "TUNNEL..." else "CONNECTING"
         ConnectionState.Discovering -> "SCANNING"
-        is ConnectionState.Error -> "ERROR"
+        is ConnectionState.Error -> "RETRYING"
         ConnectionState.Disconnected -> "OFFLINE"
     }
 
@@ -483,7 +483,7 @@ private fun ConnectContent(
                     OutlinedTextField(
                         value = manualIp,
                         onValueChange = { manualIp = it },
-                        label = { Text("Mac IP") },
+                        label = { Text("Mac IP / wss:// / Pair URI") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )

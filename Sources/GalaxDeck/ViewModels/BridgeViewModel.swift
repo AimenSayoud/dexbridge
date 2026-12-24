@@ -49,6 +49,10 @@ final class BridgeViewModel {
     var liveDexDPI: Int = 160
     var sessionDataText: String?
     var companionDeviceName: String?
+    var companionTransport: CompanionTransport?
+    var lastClipPreview: String?
+    var lastClipDirection: String?
+    var lastClipTime: Date?
     var pairingQRImage: NSImage?
     var pairingURI: String?
     var receivedFromPhone: [ReceivedPhoneFile] = []
@@ -96,6 +100,7 @@ final class BridgeViewModel {
     private var userInitiatedStop = false
     private var useDeskModePlacement = false
     private var lastClipboardChangeCount = NSPasteboard.general.changeCount
+    private var lastSyncedClipboardText: String?
     private var sessionStartBytes: InterfaceByteCounts?
     private var didTriggerThermalGuard = false
     private var highLatencyStreak = 0
@@ -127,6 +132,17 @@ final class BridgeViewModel {
         startClipboardMonitor()
         registerHotKeys()
         startCompanionServer()
+        if self.config.autoStartRemoteTunnel {
+            startRemoteTunnel()
+        }
+    }
+
+    func shutdownForQuit() {
+        stopSession()
+        remoteTunnelService.stop()
+        dropFolderWatcher.stop()
+        companionServer.stop()
+        binaryDropServer?.stop()
     }
 
     var resolvedAdbPath: String? {
@@ -151,6 +167,9 @@ final class BridgeViewModel {
     var menuBarIconName: String {
         switch status {
         case .idle:
+            if companionDeviceName != nil {
+                return companionTransport == .tunnel ? "globe" : "iphone.radiowaves.left.and.right"
+            }
             return "rectangle.connected.to.line.below"
         case .waitingForPhone:
             return "antenna.radiowaves.left.and.right"
@@ -164,6 +183,13 @@ final class BridgeViewModel {
     var statusTitle: String {
         switch status {
         case .idle:
+            if let name = companionDeviceName {
+                let via = companionTransport == .tunnel ? "Online · Cloudflare" : "Connected · Wi-Fi"
+                return "\(via) (\(name))"
+            }
+            if isRemoteTunnelActive && remoteTunnelURL != nil {
+                return "Ready · Cloudflare Link Active"
+            }
             return "Ready to Connect"
         case .waitingForPhone(let attempt, let ip):
             return "Waiting for Phone (\(ip)) · #\(attempt)"
@@ -1768,6 +1794,7 @@ final class BridgeViewModel {
 
     func toggleRemoteTunnel() {
         if isRemoteTunnelActive {
+            config.autoStartRemoteTunnel = false
             remoteTunnelService.stop()
             isRemoteTunnelActive = false
             remoteTunnelURL = nil
@@ -1776,6 +1803,11 @@ final class BridgeViewModel {
             showFeedback("Remote tunnel stopped")
             return
         }
+        config.autoStartRemoteTunnel = true
+        startRemoteTunnel()
+    }
+
+    private func startRemoteTunnel() {
         let started = remoteTunnelService.start(
             onURL: { [weak self] wss in
                 Task { @MainActor [weak self] in
@@ -1784,7 +1816,7 @@ final class BridgeViewModel {
                     self.isRemoteTunnelActive = true
                     self.refreshPairingQR()
                     self.appendLog(.success, "Remote tunnel ready: \(wss)")
-                    self.showFeedback("Remote link ready — scan QR")
+                    self.showFeedback("Cloudflare link ready — scan QR")
                 }
             },
             onStopped: { [weak self] message in
@@ -1801,8 +1833,29 @@ final class BridgeViewModel {
         if started {
             isRemoteTunnelActive = true
             appendLog(.info, "Starting cloudflared remote link...")
-            showFeedback("Starting remote link...")
+            showFeedback("Starting Cloudflare link...")
         }
+    }
+
+    func copyPairingURIToClipboard() {
+        guard let uri = pairingURI else {
+            showFeedback("No pairing URI ready")
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(uri, forType: .string)
+        lastClipboardChangeCount = NSPasteboard.general.changeCount
+        lastSyncedClipboardText = uri
+        showFeedback("Copied Pairing URI to clipboard")
+    }
+
+    func copyRemoteTunnelURL() {
+        guard let wss = remoteTunnelURL else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(wss, forType: .string)
+        lastClipboardChangeCount = NSPasteboard.general.changeCount
+        lastSyncedClipboardText = wss
+        showFeedback("Copied Cloudflare WSS URL")
     }
 
     func setDropFolderSync(_ enabled: Bool) {
@@ -2016,18 +2069,21 @@ final class BridgeViewModel {
 
     private func handleCompanionEvent(_ event: CompanionIncomingEvent) {
         switch event {
-        case .connected(let deviceName, let model):
+        case .connected(let deviceName, let model, let transport):
             companionDeviceName = "\(model) (\(deviceName))"
-            appendLog(.success, "Companion connected: \(model)")
-            showFeedback("Phone Companion connected")
+            companionTransport = transport
+            appendLog(.success, "Companion connected via \(transport.rawValue): \(model)")
+            showFeedback("Phone linked via \(transport.rawValue)")
             startCompanionTelemetryLoop()
             if isMacAudioToPhoneActive {
                 companionServer.sendMacAudioStream(enabled: true, port: AudioProto.port)
             }
         case .disconnected:
             companionDeviceName = nil
+            companionTransport = nil
             companionTelemetryTask?.cancel()
             companionTelemetryTask = nil
+            appendLog(.info, "Phone Companion disconnected")
         case .rejected(let reason):
             appendLog(.warning, "Companion rejected: \(reason)")
         case .telemetry(let battery, let charging, let tempC):
@@ -2053,12 +2109,34 @@ final class BridgeViewModel {
         case .sharePayload(let kind, let content, _):
             if kind == "URL", let url = URL(string: content) {
                 NSWorkspace.shared.open(url)
-                showFeedback("Opened link from Samsung Galaxy")
+                appendLog(.info, "Opened link from phone: \(content)")
+                showFeedback("Opened link from phone")
             } else {
+                let clean = content.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !clean.isEmpty else { break }
+                lastSyncedClipboardText = clean
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(content, forType: .string)
+                NSPasteboard.general.setString(clean, forType: .string)
                 lastClipboardChangeCount = NSPasteboard.general.changeCount
-                showFeedback("Copied text from Samsung Galaxy")
+                clipboardHistory.removeAll { $0 == clean }
+                clipboardHistory.insert(clean, at: 0)
+                if clipboardHistory.count > 12 {
+                    clipboardHistory.removeLast(clipboardHistory.count - 12)
+                }
+                lastClipPreview = String(clean.prefix(40))
+                lastClipDirection = "Phone → Mac"
+                lastClipTime = Date()
+                appendLog(.success, "Clipboard from Phone → Mac (\(clean.count) chars)")
+                showFeedback("Clip from Phone: \(String(clean.prefix(28)))")
+                if scrcpyProcess?.isRunning != true, !isPrivacyShieldOn {
+                    Task {
+                        await notificationBridge.postMacNotification(
+                            title: "Clipboard from Phone",
+                            body: String(clean.prefix(120)),
+                            identifier: "clip-phone-\(UUID().uuidString)"
+                        )
+                    }
+                }
             }
         case .macCommand(let command, let argument):
             switch command {
@@ -2281,6 +2359,16 @@ final class BridgeViewModel {
                         self.clipboardHistory.insert(text, at: 0)
                         if self.clipboardHistory.count > 12 {
                             self.clipboardHistory.removeLast(self.clipboardHistory.count - 12)
+                        }
+                        if self.config.autoClipboardSync,
+                           self.companionDeviceName != nil,
+                           text != self.lastSyncedClipboardText {
+                            self.lastSyncedClipboardText = text
+                            self.companionServer.sendSharePayload(kind: "CLIPBOARD", content: text)
+                            self.lastClipPreview = String(text.prefix(40))
+                            self.lastClipDirection = "Mac → Phone"
+                            self.lastClipTime = Date()
+                            self.appendLog(.info, "Clipboard Mac → Phone (\(text.count) chars)")
                         }
                     }
                 }

@@ -10,9 +10,11 @@ struct SettingsView: View {
                     HStack {
                         DexSectionHeader(title: "Android QR Pairing", icon: "qrcode")
                         if let name = viewModel.companionDeviceName {
-                            Label(name, systemImage: "checkmark.circle.fill")
+                            let via = viewModel.companionTransport?.rawValue ?? "Wi-Fi"
+                            Label("\(name) · \(via)", systemImage: "checkmark.circle.fill")
                                 .font(.caption2)
-                                .foregroundStyle(DexTheme.emerald)
+                                .foregroundStyle(viewModel.companionTransport == .tunnel ? DexTheme.cyan : DexTheme.emerald)
+                                .lineLimit(1)
                         } else {
                             Text("Port 47892")
                                 .font(.caption2.monospacedDigit())
@@ -29,12 +31,25 @@ struct SettingsView: View {
                                 .padding(5)
                                 .background(.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 6) {
                                 Text(viewModel.companionDeviceName != nil ? "Paired" : "Scan to Pair")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.white)
+                                if let wss = viewModel.remoteTunnelURL {
+                                    Text("Online WSS included in QR")
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(DexTheme.cyan)
+                                    Button("Copy WSS") { viewModel.copyRemoteTunnelURL() }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.mini)
+                                        .help(wss)
+                                }
                                 HStack(spacing: 6) {
-                                    Button("Refresh IP") { viewModel.refreshPairingQR() }
+                                    Button("Refresh") { viewModel.refreshPairingQR() }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.mini)
+
+                                    Button("Copy URI") { viewModel.copyPairingURIToClipboard() }
                                         .buttonStyle(.bordered)
                                         .controlSize(.mini)
 
@@ -45,7 +60,7 @@ struct SettingsView: View {
                             }
                         }
                     } else {
-                        Text("Wi-Fi required for QR")
+                        Text("Enable Wi-Fi or Remote Link for QR")
                             .font(.caption2)
                             .foregroundStyle(.white.opacity(0.5))
                     }
@@ -84,6 +99,7 @@ struct SettingsView: View {
                         DexToggleChip(title: "Finder WebDAV", icon: "externaldrive", isOn: $viewModel.config.enableWebDAVMount)
                         DexToggleChip(title: "Auto Profile", icon: "wand.and.stars", isOn: $viewModel.config.autoTransportProfile)
                         DexToggleChip(title: "Auto-Fit DeX", icon: "viewfinder", isOn: $viewModel.config.autoFitDexWindows)
+                        DexToggleChip(title: "Auto Clip", icon: "doc.on.clipboard", isOn: $viewModel.config.autoClipboardSync)
                         DexToggleChip(title: "Image Clip", icon: "photo.on.rectangle", isOn: $viewModel.config.imageClipboardSync)
                         DexToggleChip(
                             title: "Drop Folder",

@@ -35,7 +35,7 @@ object BinaryTransferClient {
         }
         val safeName = name?.takeIf { it.isNotBlank() }
             ?: uri.lastPathSegment?.substringAfterLast('/')
-            ?: "S22-File"
+            ?: "GalaxDeck-File"
         return safeName to size
     }
 

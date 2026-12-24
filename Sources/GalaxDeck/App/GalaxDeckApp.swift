@@ -24,7 +24,7 @@ struct GalaxDeckApp: App {
                 .onAppear {
                     appDelegate.onWillTerminate = { [viewModel] in
                         Task { @MainActor in
-                            viewModel.stopSession()
+                            viewModel.shutdownForQuit()
                         }
                     }
                 }

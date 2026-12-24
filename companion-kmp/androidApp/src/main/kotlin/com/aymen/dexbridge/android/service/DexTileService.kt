@@ -21,9 +21,14 @@ class DexTileService : TileService() {
                 BridgeForegroundService.stop(this)
             }
             else -> {
+                val prefs = getSharedPreferences("galaxdeck_pairing", MODE_PRIVATE)
+                val token = prefs.getString("token", null)
+                val remoteUrl = prefs.getString("remote_url", null)
                 val discovered = app.bonjourDiscovery.discoveredHosts.value.firstOrNull()
-                if (discovered != null) {
-                    BridgeForegroundService.start(this, discovered.host, discovered.port)
+                val host = discovered?.host ?: prefs.getString("host", null).orEmpty()
+                val port = discovered?.port ?: prefs.getInt("port", 47892)
+                if (host.isNotEmpty() || !remoteUrl.isNullOrBlank()) {
+                    BridgeForegroundService.start(this, host, port, token, remoteUrl)
                 }
             }
         }

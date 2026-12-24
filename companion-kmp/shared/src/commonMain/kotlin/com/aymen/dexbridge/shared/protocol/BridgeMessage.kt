@@ -13,6 +13,7 @@ sealed interface BridgeMessage {
         val model: String,
         val androidSdk: Int,
         val pairingToken: String? = null,
+        val transport: String? = null,
         val protocolVersion: Int = PROTOCOL_VERSION
     ) : BridgeMessage
 

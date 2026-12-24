@@ -197,10 +197,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             discoveredHosts.collect { hosts ->
                 val state = app.bridgeClient.connectionState.value
                 val savedToken = prefs.getString("token", null)
+                val savedRemote = prefs.getString("remote_url", null)
                 if (state is ConnectionState.Disconnected && !savedToken.isNullOrBlank()) {
                     val mac = hosts.firstOrNull() ?: return@collect
                     prefs.edit().putString("host", mac.host).putInt("port", mac.port).apply()
-                    BridgeForegroundService.start(app, mac.host, mac.port, savedToken)
+                    BridgeForegroundService.start(app, mac.host, mac.port, savedToken, savedRemote)
                 }
             }
         }
@@ -210,9 +211,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val savedHost = prefs.getString("host", null)
         val savedPort = prefs.getInt("port", BridgeMessage.DEFAULT_PORT)
         val savedToken = prefs.getString("token", null)
-        if (!savedHost.isNullOrBlank() && !savedToken.isNullOrBlank()) {
+        val savedRemote = prefs.getString("remote_url", null)
+        if (!savedToken.isNullOrBlank() && (!savedHost.isNullOrBlank() || !savedRemote.isNullOrBlank())) {
             app.bridgeClient.setPairingToken(savedToken)
-            BridgeForegroundService.start(app, savedHost, savedPort, savedToken)
+            app.bridgeClient.setRemoteWssUrl(savedRemote)
+            BridgeForegroundService.start(app, savedHost.orEmpty(), savedPort, savedToken, savedRemote)
         }
     }
 
@@ -226,23 +229,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val port = uri.getQueryParameter("p")?.toIntOrNull() ?: BridgeMessage.DEFAULT_PORT
         val token = uri.getQueryParameter("t")?.trim().orEmpty()
         val macName = uri.getQueryParameter("n")?.trim().orEmpty().ifEmpty { "MacBook" }
+        val remoteUrl = uri.getQueryParameter("w")?.trim().orEmpty()
+            .takeIf { it.startsWith("wss://") || it.startsWith("https://") }
+            ?.replaceFirst("https://", "wss://")
 
-        if (host.isEmpty() || token.isEmpty()) {
+        if ((host.isEmpty() && remoteUrl.isNullOrBlank()) || token.isEmpty()) {
             _scanStatusMessage.value = "QR code missing host or token"
             return
         }
 
-        prefs.edit()
-            .putString("host", host)
-            .putInt("port", port)
-            .putString("token", token)
-            .putString("mac_name", macName)
-            .apply()
+        prefs.edit().apply {
+            if (host.isNotEmpty()) putString("host", host)
+            putInt("port", port)
+            putString("token", token)
+            putString("mac_name", macName)
+            if (!remoteUrl.isNullOrBlank()) putString("remote_url", remoteUrl) else remove("remote_url")
+            apply()
+        }
 
         _pairedMacName.value = macName
-        _scanStatusMessage.value = "Paired with $macName ($host)"
+        _scanStatusMessage.value = if (!remoteUrl.isNullOrBlank()) {
+            "Paired with $macName (Wi-Fi + Cloudflare)"
+        } else {
+            "Paired with $macName ($host)"
+        }
         app.bridgeClient.setPairingToken(token)
-        BridgeForegroundService.start(app, host, port, token)
+        app.bridgeClient.setRemoteWssUrl(remoteUrl)
+        BridgeForegroundService.start(app, host, port, token, remoteUrl)
     }
 
     fun refreshPermissions() {
@@ -258,8 +271,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun connect(host: String, port: Int = BridgeMessage.DEFAULT_PORT) {
         val trimmed = host.trim()
         if (trimmed.isEmpty()) return
+        if (trimmed.startsWith("galaxdeck://pair")) {
+            handleScannedQrUri(trimmed)
+            return
+        }
         val savedToken = prefs.getString("token", null)
-        BridgeForegroundService.start(app, trimmed, port, savedToken)
+        val savedRemote = prefs.getString("remote_url", null)
+        if (trimmed.startsWith("wss://") || trimmed.startsWith("https://")) {
+            val wss = trimmed.replaceFirst("https://", "wss://")
+            prefs.edit().putString("remote_url", wss).apply()
+            BridgeForegroundService.start(app, prefs.getString("host", "").orEmpty(), port, savedToken, wss)
+        } else {
+            BridgeForegroundService.start(app, trimmed, port, savedToken, savedRemote)
+        }
     }
 
     fun disconnect() {
@@ -348,10 +372,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    private var lastAutoPushedClip: String? = null
+
+    fun autoSyncClipboardIfFocused() {
+        if (app.bridgeClient.connectionState.value !is ConnectionState.Connected) return
+        val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val text = runCatching {
+            clipboard.primaryClip?.getItemAt(0)?.coerceToText(app)?.toString()?.trim().orEmpty()
+        }.getOrDefault("")
+        if (text.isEmpty() || text == lastAutoPushedClip) return
+        lastAutoPushedClip = text
+        app.bridgeClient.send(
+            BridgeMessage.SharePayload(
+                kind = BridgeMessage.SharePayload.Kind.CLIPBOARD,
+                content = text
+            )
+        )
+    }
+
     fun pushPhoneClipboardToMac(): Boolean {
         val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val text = clipboard.primaryClip?.getItemAt(0)?.coerceToText(app)?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return false
+        lastAutoPushedClip = text
         return app.bridgeClient.send(
             BridgeMessage.SharePayload(
                 kind = BridgeMessage.SharePayload.Kind.CLIPBOARD,

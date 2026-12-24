@@ -3,8 +3,13 @@ import Foundation
 import Network
 import Security
 
+enum CompanionTransport: String, Sendable {
+    case wifi = "Wi-Fi"
+    case tunnel = "Cloudflare"
+}
+
 enum CompanionIncomingEvent: Sendable {
-    case connected(deviceName: String, model: String)
+    case connected(deviceName: String, model: String, transport: CompanionTransport)
     case disconnected
     case rejected(reason: String)
     case telemetry(battery: Int, charging: Bool, tempC: Double)
@@ -167,7 +172,10 @@ final class CompanionServerService: @unchecked Sendable {
     }
 
     func buildPairingURI(tunnelURL: String? = nil) -> String? {
-        guard let ip = Self.localWiFiIPv4() else { return nil }
+        let localIP = Self.localWiFiIPv4()
+        let hasTunnel = tunnelURL.map { !$0.isEmpty } ?? false
+        guard localIP != nil || hasTunnel else { return nil }
+        let ip = localIP ?? ""
         let name = (Host.current().localizedName ?? "MacBook")
             .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "MacBook"
         var uri = "galaxdeck://pair?h=\(ip)&p=\(Self.port)&t=\(pairingToken)&n=\(name)"
@@ -212,22 +220,35 @@ final class CompanionServerService: @unchecked Sendable {
     }
 
     private func handleNewConnection(_ connection: NWConnection) {
-        activeConnection?.cancel()
+        let previous = activeConnection
         activeConnection = connection
         isAuthenticated = false
+        previous?.cancel()
 
         connection.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
             switch state {
             case .ready:
-                self?.receiveNextMessage(on: connection)
+                self.receiveNextMessage(on: connection)
             case .failed, .cancelled:
-                self?.isAuthenticated = false
-                self?.onEvent?(.disconnected)
+                // Only emit disconnect if this is still the active connection.
+                guard self.activeConnection === connection else { return }
+                self.activeConnection = nil
+                self.isAuthenticated = false
+                self.onEvent?(.disconnected)
             default:
                 break
             }
         }
         connection.start(queue: queue)
+    }
+
+    private static func isLoopback(endpoint: NWEndpoint) -> Bool {
+        if case .hostPort(let host, _) = endpoint {
+            let text = "\(host)".lowercased()
+            return text.hasPrefix("127.") || text == "::1" || text == "::ffff:127.0.0.1" || text == "localhost"
+        }
+        return false
     }
 
     private func receiveNextMessage(on connection: NWConnection) {
@@ -262,7 +283,9 @@ final class CompanionServerService: @unchecked Sendable {
             isAuthenticated = true
             let deviceName = obj["deviceName"] as? String ?? "Android"
             let model = obj["model"] as? String ?? "Samsung"
-            onEvent?(.connected(deviceName: deviceName, model: model))
+            let declaredTransport = (obj["transport"] as? String)?.lowercased()
+            let isTunnel = (declaredTransport == "tunnel") || Self.isLoopback(endpoint: connection.endpoint)
+            onEvent?(.connected(deviceName: deviceName, model: model, transport: isTunnel ? .tunnel : .wifi))
             return
         }
 
