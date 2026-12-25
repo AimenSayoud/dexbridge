@@ -8,6 +8,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.aymen.dexbridge.android.GalaxDeckCompanionApp
@@ -35,6 +38,26 @@ class BridgeForegroundService : Service() {
     private var stateJob: Job? = null
     private var clipboardManager: ClipboardManager? = null
     private var lastSyncedClip: String? = null
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallbackRegistered = false
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            val app = application as? GalaxDeckCompanionApp ?: return
+            app.bridgeClient.onNetworkChanged(app.isWifiOrEthernetActive())
+        }
+
+        override fun onLost(network: Network) {
+            val app = application as? GalaxDeckCompanionApp ?: return
+            app.bridgeClient.onNetworkChanged(app.isWifiOrEthernetActive())
+        }
+
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            val app = application as? GalaxDeckCompanionApp ?: return
+            val isLocal = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            app.bridgeClient.onNetworkChanged(isLocal)
+        }
+    }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         val app = application as? GalaxDeckCompanionApp ?: return@OnPrimaryClipChangedListener
         pushLocalClipboardIfChanged(app)
@@ -66,10 +89,21 @@ class BridgeForegroundService : Service() {
         }
 
         registerClipboardListener()
+        registerNetworkCallback()
         startTelemetryLoop(app)
         startIncomingListener(app)
         observeConnectionState(app)
         return START_STICKY
+    }
+
+    private fun registerNetworkCallback() {
+        if (networkCallbackRegistered) return
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        connectivityManager = cm
+        runCatching {
+            cm.registerDefaultNetworkCallback(networkCallback)
+            networkCallbackRegistered = true
+        }
     }
 
     private fun registerClipboardListener() {
@@ -240,6 +274,10 @@ class BridgeForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        if (networkCallbackRegistered) {
+            runCatching { connectivityManager?.unregisterNetworkCallback(networkCallback) }
+            networkCallbackRegistered = false
+        }
         runCatching { clipboardManager?.removePrimaryClipChangedListener(clipListener) }
         clipboardManager = null
         (application as? GalaxDeckCompanionApp)?.audioStreamClient?.stop()

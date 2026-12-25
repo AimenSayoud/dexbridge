@@ -26,10 +26,13 @@ import kotlinx.coroutines.launch
 
 class BridgeClient(
     private val scope: CoroutineScope,
+    private val isOnLocalNetwork: () -> Boolean = { true },
     private val helloFactory: () -> BridgeMessage.Hello
 ) {
     private var currentToken: String? = null
     private var currentRemoteWssUrl: String? = null
+    private var lastHost: String = ""
+    private var lastPort: Int = BridgeMessage.DEFAULT_PORT
 
     fun setPairingToken(token: String?) {
         currentToken = token
@@ -44,10 +47,10 @@ class BridgeClient(
 
     private val httpClient = HttpClient {
         install(WebSockets) {
-            pingIntervalMillis = 20_000L
+            pingIntervalMillis = 8_000L
         }
         install(HttpTimeout) {
-            connectTimeoutMillis = 4_000L
+            connectTimeoutMillis = 2_500L
         }
     }
 
@@ -93,17 +96,19 @@ class BridgeClient(
         }
 
         activeTargetKey = targetKey
+        lastHost = cleanHost
+        lastPort = port
         sessionJob?.cancel()
         sessionJob = scope.launch(Dispatchers.Default) {
-            var backoffMs = 3_000L
-            var hasWifiEverConnected = false
+            var backoffMs = 2_500L
 
             while (isActive) {
                 var lastError: String? = null
                 var stayedConnected = false
+                val onLocal = isOnLocalNetwork()
 
-                // 1) Prefer fast direct LAN WebSocket when a local IP is provided.
-                if (cleanHost.isNotEmpty() && !directIsWss) {
+                // 1) Try direct LAN WebSocket only when on Wi-Fi/Ethernet (never waste time on 5G!).
+                if (cleanHost.isNotEmpty() && !directIsWss && onLocal) {
                     val wsUrl = "ws://$cleanHost:$port/bridge"
                     emitConnectingIfNeeded(cleanHost, port, isRemote = false)
                     val (connected, err) = runWebSocketSession(
@@ -113,45 +118,15 @@ class BridgeClient(
                         isRemote = false
                     )
                     if (connected) {
-                        hasWifiEverConnected = true
                         stayedConnected = true
-                        backoffMs = 3_000L
-                        // Give Wi-Fi one calm retry before falling back to Cloudflare.
-                        if (isActive) {
-                            delay(2_000L)
-                            val (reconnected, retryErr) = runWebSocketSession(
-                                urlString = wsUrl,
-                                displayHost = cleanHost,
-                                displayPort = port,
-                                isRemote = false
-                            )
-                            if (reconnected) {
-                                continue
-                            }
-                            lastError = retryErr
-                        }
+                        backoffMs = 2_500L
                     } else {
                         lastError = err
-                        // If Wi-Fi worked before, retry it once more before falling back to tunnel.
-                        if (hasWifiEverConnected && isActive) {
-                            delay(2_000L)
-                            val (reconnected, retryErr) = runWebSocketSession(
-                                urlString = wsUrl,
-                                displayHost = cleanHost,
-                                displayPort = port,
-                                isRemote = false
-                            )
-                            if (reconnected) {
-                                backoffMs = 3_000L
-                                continue
-                            }
-                            lastError = retryErr
-                        }
                     }
                 }
 
-                // 2) Fallback to encrypted Cloudflare Tunnel WSS (stands by silently while Wi-Fi is active).
-                if (isActive && !remoteUrl.isNullOrBlank()) {
+                // 2) Immediately fall back to encrypted Cloudflare Tunnel WSS when LAN is down or on 5G.
+                if (isActive && !remoteUrl.isNullOrBlank() && (!onLocal || !stayedConnected || cleanHost.isEmpty())) {
                     val wsUrl = if (remoteUrl.endsWith("/bridge")) remoteUrl else "$remoteUrl/bridge"
                     val displayHost = remoteUrl
                         .removePrefix("wss://")
@@ -165,7 +140,7 @@ class BridgeClient(
                     )
                     if (connected) {
                         stayedConnected = true
-                        backoffMs = 3_000L
+                        backoffMs = 2_500L
                     } else {
                         lastError = err
                     }
@@ -175,9 +150,39 @@ class BridgeClient(
                 if (!stayedConnected && lastError != null) {
                     _connectionState.value = ConnectionState.Error(lastError)
                 }
-                delay(if (stayedConnected) 4_000L else backoffMs)
-                backoffMs = if (stayedConnected) 3_000L else (backoffMs * 2).coerceAtMost(20_000L)
+                delay(if (stayedConnected) 2_000L else backoffMs)
+                backoffMs = if (stayedConnected) 2_500L else (backoffMs * 2).coerceAtMost(16_000L)
             }
+        }
+    }
+
+    /**
+     * Called by Android ConnectivityManager when the phone switches between Wi-Fi/hotspot and 5G/cellular.
+     * Drops stale half-open sockets immediately and re-runs selection on the active transport.
+     */
+    fun onNetworkChanged(isLocalWifi: Boolean) {
+        if (sessionJob == null) return
+        val current = _connectionState.value
+        val host = lastHost
+        val remote = currentRemoteWssUrl
+        if (host.isEmpty() && remote.isNullOrBlank()) return
+
+        // If we dropped off Wi-Fi/hotspot onto 5G while still holding a stale Wi-Fi socket, switch right away.
+        if (!isLocalWifi && current is ConnectionState.Connected && !current.isRemote && !remote.isNullOrBlank()) {
+            activeTargetKey = null
+            connect(host, lastPort, remote)
+            return
+        }
+        // If we just joined Wi-Fi/hotspot while on Cloudflare, allow a clean re-check for direct LAN.
+        if (isLocalWifi && current is ConnectionState.Connected && current.isRemote && host.isNotEmpty()) {
+            activeTargetKey = null
+            connect(host, lastPort, remote)
+            return
+        }
+        // If currently stuck retrying/error, wake immediately on the new network.
+        if (current is ConnectionState.Error || current is ConnectionState.Connecting) {
+            activeTargetKey = null
+            connect(host, lastPort, remote)
         }
     }
 

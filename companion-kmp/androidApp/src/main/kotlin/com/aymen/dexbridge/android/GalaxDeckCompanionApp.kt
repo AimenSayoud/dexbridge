@@ -3,6 +3,9 @@ package com.aymen.dexbridge.android
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import com.aymen.dexbridge.android.audio.AudioStreamClient
 import com.aymen.dexbridge.android.discovery.BonjourDiscovery
@@ -17,13 +20,24 @@ class GalaxDeckCompanionApp : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val bridgeClient: BridgeClient by lazy {
-        BridgeClient(scope = appScope) {
+        BridgeClient(
+            scope = appScope,
+            isOnLocalNetwork = { isWifiOrEthernetActive() }
+        ) {
             BridgeMessage.Hello(
                 deviceName = Build.DEVICE,
                 model = "${Build.MANUFACTURER} ${Build.MODEL}",
                 androidSdk = Build.VERSION.SDK_INT
             )
         }
+    }
+
+    fun isWifiOrEthernetActive(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
     val bonjourDiscovery: BonjourDiscovery by lazy {

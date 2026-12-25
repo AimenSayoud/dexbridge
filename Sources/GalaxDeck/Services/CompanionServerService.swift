@@ -28,6 +28,8 @@ final class CompanionServerService: @unchecked Sendable {
     private var activeConnection: NWConnection?
     private var activeTransport: CompanionTransport?
     private var pendingDisconnectWorkItem: DispatchWorkItem?
+    private var heartbeatTimer: DispatchSourceTimer?
+    private var lastSeenAt: Date = .distantPast
     private var isAuthenticated = false
     private(set) var pairingToken: String
     var onEvent: (@Sendable (CompanionIncomingEvent) -> Void)?
@@ -82,6 +84,7 @@ final class CompanionServerService: @unchecked Sendable {
     }
 
     func stop() {
+        stopHeartbeat()
         pendingDisconnectWorkItem?.cancel()
         pendingDisconnectWorkItem = nil
         activeConnection?.cancel()
@@ -90,6 +93,36 @@ final class CompanionServerService: @unchecked Sendable {
         listener?.cancel()
         listener = nil
         isAuthenticated = false
+    }
+
+    private func startHeartbeat() {
+        stopHeartbeat()
+        lastSeenAt = Date()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 5.0, repeating: 5.0)
+        timer.setEventHandler { [weak self] in
+            guard let self, self.isAuthenticated, let connection = self.activeConnection else { return }
+            if Date().timeIntervalSince(self.lastSeenAt) > 13.0 {
+                // Dead half-open socket (e.g. phone switched from hotspot to 5G without TCP FIN).
+                self.stopHeartbeat()
+                self.activeConnection = nil
+                self.activeTransport = nil
+                self.isAuthenticated = false
+                connection.cancel()
+                self.onEvent?(.disconnected)
+                return
+            }
+            let metadata = NWProtocolWebSocket.Metadata(opcode: .ping)
+            let context = NWConnection.ContentContext(identifier: "ws-ping", metadata: [metadata])
+            connection.send(content: Data(), contentContext: context, isComplete: true, completion: .contentProcessed { _ in })
+        }
+        timer.resume()
+        heartbeatTimer = timer
+    }
+
+    private func stopHeartbeat() {
+        heartbeatTimer?.cancel()
+        heartbeatTimer = nil
     }
 
     func sendNotificationAction(key: String, action: String, replyText: String? = nil) {
@@ -238,6 +271,7 @@ final class CompanionServerService: @unchecked Sendable {
             case .failed, .cancelled:
                 // Only schedule disconnect if this is still the active connection.
                 guard self.activeConnection === connection else { return }
+                self.stopHeartbeat()
                 self.activeConnection = nil
                 self.activeTransport = nil
                 self.isAuthenticated = false
@@ -271,6 +305,9 @@ final class CompanionServerService: @unchecked Sendable {
     private func receiveNextMessage(on connection: NWConnection) {
         connection.receiveMessage { [weak self] data, context, _, error in
             guard let self else { return }
+            if self.activeConnection === connection {
+                self.lastSeenAt = Date()
+            }
             if let data, !data.isEmpty {
                 let isText = (context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata)?.opcode == .text
                 if isText || String(data: data, encoding: .utf8) != nil {
@@ -317,6 +354,7 @@ final class CompanionServerService: @unchecked Sendable {
             activeConnection = connection
             activeTransport = newTransport
             isAuthenticated = true
+            startHeartbeat()
             if previous !== connection {
                 previous?.cancel()
             }
