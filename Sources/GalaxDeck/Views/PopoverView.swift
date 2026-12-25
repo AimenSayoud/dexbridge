@@ -152,10 +152,16 @@ struct PopoverView: View {
                             .foregroundStyle(.white)
                             .lineLimit(1)
                         HStack(spacing: 5) {
-                            if let transport = viewModel.companionTransport, viewModel.companionDeviceName != nil {
+                            if viewModel.status.isBusy, let device = viewModel.connectedDevices.first(where: { $0.isReady }) {
+                                DexMetricPill(
+                                    icon: device.isWireless ? "wifi" : "cable.connector",
+                                    value: device.isWireless ? "DeX · Wi-Fi" : "DeX · USB",
+                                    color: DexTheme.emerald
+                                )
+                            } else if let transport = viewModel.companionTransport, viewModel.companionDeviceName != nil {
                                 DexMetricPill(
                                     icon: transport == .tunnel ? "globe" : "wifi",
-                                    value: transport == .tunnel ? "Cloudflare Online" : "Wi-Fi App",
+                                    value: transport == .tunnel ? "Cloudflare" : "Wi-Fi Linked",
                                     color: transport == .tunnel ? DexTheme.cyan : DexTheme.emerald
                                 )
                             } else {
@@ -1147,30 +1153,41 @@ struct PopoverView: View {
 
     private var bottomStatusBar: some View {
         HStack(spacing: 8) {
-            // Link indicator
+            // Single unambiguous primary link indicator (USB / DeX > Wi-Fi > Cloudflare > Offline)
             HStack(spacing: 5) {
                 let isDex = viewModel.activeSerial != nil && viewModel.status.isBusy
                 let isCompanion = viewModel.companionDeviceName != nil
                 let isTunnel = viewModel.companionTransport == .tunnel
                 let color: Color = isDex ? DexTheme.emerald : (isCompanion ? (isTunnel ? DexTheme.cyan : DexTheme.emerald) : (viewModel.isRemoteTunnelActive ? DexTheme.amber : .white.opacity(0.35)))
-                let label: String = isDex ? "DeX" : (isCompanion ? (isTunnel ? "Online" : "Wi-Fi") : (viewModel.isRemoteTunnelActive ? "CF Wait" : "Offline"))
+                let label: String = isDex ? "DeX Active" : (isCompanion ? (isTunnel ? "Cloudflare" : "Wi-Fi") : (viewModel.isRemoteTunnelActive ? "Standby" : "Offline"))
                 Circle().fill(color).frame(width: 6, height: 6)
                 Text(label)
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(.white.opacity(0.88))
             }
 
             Divider().frame(height: 10).overlay(DexTheme.border)
 
-            // Cloudflare indicator
+            // Cloudflare indicator — quietly reads "CF Standby" while direct Wi-Fi/DeX owns the link
             Button {
                 viewModel.toggleRemoteTunnel()
             } label: {
+                let hasDirectLink = (viewModel.activeSerial != nil && viewModel.status.isBusy) || (viewModel.companionDeviceName != nil && viewModel.companionTransport == .wifi)
+                let cfLabel: String = {
+                    if !viewModel.isRemoteTunnelActive { return "CF Off" }
+                    if viewModel.remoteTunnelURL == nil { return "CF..." }
+                    return hasDirectLink ? "CF Standby" : "CF Live"
+                }()
+                let cfColor: Color = {
+                    if !viewModel.isRemoteTunnelActive { return .white.opacity(0.45) }
+                    if viewModel.remoteTunnelURL == nil { return DexTheme.amber }
+                    return hasDirectLink ? .white.opacity(0.6) : DexTheme.cyan
+                }()
                 HStack(spacing: 4) {
                     Image(systemName: "globe")
                         .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(viewModel.remoteTunnelURL != nil ? DexTheme.cyan : (viewModel.isRemoteTunnelActive ? DexTheme.amber : .white.opacity(0.45)))
-                    Text(viewModel.remoteTunnelURL != nil ? "CF Live" : (viewModel.isRemoteTunnelActive ? "CF..." : "CF Off"))
+                        .foregroundStyle(cfColor)
+                    Text(cfLabel)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.white.opacity(0.75))
                 }

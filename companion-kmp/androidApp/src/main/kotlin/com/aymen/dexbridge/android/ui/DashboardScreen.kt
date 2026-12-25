@@ -1,5 +1,6 @@
 package com.aymen.dexbridge.android.ui
 
+import android.Manifest
 import android.content.Intent
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
@@ -108,6 +109,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,6 +118,9 @@ import androidx.fragment.app.FragmentActivity
 import kotlin.math.abs
 import kotlin.math.hypot
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aymen.dexbridge.android.audio.AudioPlaybackState
+import com.aymen.dexbridge.android.audio.AudioStreamMode
+import com.aymen.dexbridge.android.audio.UpSource
 import com.aymen.dexbridge.android.ui.components.DexCard
 import com.aymen.dexbridge.android.ui.components.DexSectionHeader
 import com.aymen.dexbridge.android.ui.components.DexStatusPill
@@ -161,6 +167,15 @@ fun DashboardScreen(viewModel: MainViewModel) {
     val customMacros by viewModel.customMacros.collectAsStateWithLifecycle()
     val requireBiometric by viewModel.requireBiometric.collectAsStateWithLifecycle()
     val recentNotifications by viewModel.recentNotifications.collectAsStateWithLifecycle()
+    val audioPlaybackState by viewModel.audioPlaybackState.collectAsStateWithLifecycle()
+    val audioMode by viewModel.audioMode.collectAsStateWithLifecycle()
+    val hasMicPermission by viewModel.hasMicPermission.collectAsStateWithLifecycle()
+
+    val micPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        viewModel.refreshPermissions()
+    }
 
     var currentTab by remember { mutableStateOf(CompanionTab.CONNECT) }
 
@@ -244,14 +259,22 @@ fun DashboardScreen(viewModel: MainViewModel) {
                                 pairedMacName = pairedMacName,
                                 scanStatus = scanStatus,
                                 macTelemetry = macTelemetry,
+                                audioPlaybackState = audioPlaybackState,
+                                audioMode = audioMode,
+                                hasMicPermission = hasMicPermission,
                                 onScanQr = { viewModel.handleScannedQrUri(it) },
                                 onConnect = { host, port -> viewModel.connect(host, port) },
+                                onReconnect = { viewModel.reconnectSaved() },
                                 onDisconnect = { viewModel.disconnect() },
                                 onOpenShareTab = { currentTab = CompanionTab.SHARE },
                                 onOpenDeckTab = { currentTab = CompanionTab.DECK },
                                 onOpenPadTab = { currentTab = CompanionTab.PAD },
                                 onCommand = { viewModel.sendCommand(it) },
-                                onPushClipboard = { viewModel.pushPhoneClipboardToMac() }
+                                onPushClipboard = { viewModel.pushPhoneClipboardToMac() },
+                                onOpenMyFiles = { viewModel.openPhoneFolder(null) },
+                                onRequestDuplexAudio = { down, up -> viewModel.requestDuplexAudioMode(down, up) },
+                                onStopDuplexAudio = { viewModel.stopDuplexAudio() },
+                                onRequestMicPermission = { micPermLauncher.launch(Manifest.permission.RECORD_AUDIO) }
                             )
                             CompanionTab.DECK -> DeckContent(
                                 isWide = isWide,
@@ -368,20 +391,49 @@ private fun ConnectContent(
     pairedMacName: String?,
     scanStatus: String?,
     macTelemetry: BridgeMessage.MacTelemetry?,
+    audioPlaybackState: AudioPlaybackState,
+    audioMode: AudioStreamMode,
+    hasMicPermission: Boolean,
     onScanQr: (String) -> Unit,
     onConnect: (String, Int) -> Unit,
+    onReconnect: () -> Unit,
     onDisconnect: () -> Unit,
     onOpenShareTab: () -> Unit,
     onOpenDeckTab: () -> Unit,
     onOpenPadTab: () -> Unit,
     onCommand: (CommandType) -> Unit,
-    onPushClipboard: () -> Boolean
+    onPushClipboard: () -> Boolean,
+    onOpenMyFiles: () -> Unit,
+    onRequestDuplexAudio: (Boolean, UpSource) -> Unit,
+    onStopDuplexAudio: () -> Unit,
+    onRequestMicPermission: () -> Unit
 ) {
     val context = LocalContext.current
     var manualIp by remember { mutableStateOf("") }
     var showManualIp by remember { mutableStateOf(false) }
     var quickNote by remember { mutableStateOf<String?>(null) }
     val isConnected = state is ConnectionState.Connected
+    val linkSummary = when (state) {
+        is ConnectionState.Connected -> if (state.isRemote) {
+            "Online · Cloudflare (${state.host})"
+        } else {
+            "Wi-Fi Linked · Cloudflare on Standby"
+        }
+        is ConnectionState.Connecting -> if (state.isRemote) {
+            "Connecting via Cloudflare..."
+        } else {
+            "Connecting on Wi-Fi..."
+        }
+        ConnectionState.Discovering -> "Searching nearby Macs..."
+        is ConnectionState.Error -> "Retrying link (${state.message})"
+        ConnectionState.Disconnected -> "Not linked yet"
+    }
+    val linkColor = when (state) {
+        is ConnectionState.Connected -> if (state.isRemote) DexColors.Cyan else DexColors.Emerald
+        is ConnectionState.Connecting, ConnectionState.Discovering -> DexColors.Amber
+        is ConnectionState.Error -> DexColors.Coral
+        ConnectionState.Disconnected -> DexColors.TextMuted
+    }
 
     val qrCard: @Composable (Modifier) -> Unit = { mod ->
         DexCard(modifier = mod, highlighted = true) {
@@ -390,17 +442,40 @@ private fun ConnectContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                DexSectionHeader(if (isConnected) "Mac Linked" else "Pair & Connect")
+                Column(modifier = Modifier.weight(1f)) {
+                    DexSectionHeader(if (isConnected) "Mac Linked" else "Pair & Connect")
+                    Text(
+                        text = linkSummary,
+                        fontSize = 11.sp,
+                        color = linkColor,
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 if (state is ConnectionState.Connected || state is ConnectionState.Connecting) {
                     OutlinedButton(
                         onClick = onDisconnect,
+                        modifier = Modifier.semantics { contentDescription = "Disconnect from Mac" },
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, DexColors.Coral.copy(alpha = 0.6f))
                     ) {
                         Text("Disconnect", fontSize = 11.sp, color = DexColors.Coral)
                     }
+                } else if (pairedMacName != null) {
+                    OutlinedButton(
+                        onClick = onReconnect,
+                        modifier = Modifier.semantics { contentDescription = "Reconnect to paired Mac" },
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, DexColors.Cyan.copy(alpha = 0.6f))
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp), tint = DexColors.Cyan)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reconnect", fontSize = 11.sp, color = DexColors.Cyan)
+                    }
                 }
             }
+
+            Spacer(Modifier.height(6.dp))
 
             Button(
                 onClick = {
@@ -416,7 +491,8 @@ private fun ConnectContent(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
+                    .height(50.dp)
+                    .semantics { contentDescription = "Scan Mac QR Code to pair" },
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = DexColors.Sapphire,
@@ -506,6 +582,17 @@ private fun ConnectContent(
         linkCard(Modifier)
     }
 
+    // Duplex Audio Card (TetherTone-compatible full-duplex over TCP :47896)
+    DuplexAudioCard(
+        audioPlaybackState = audioPlaybackState,
+        audioMode = audioMode,
+        hasMicPermission = hasMicPermission,
+        isConnected = isConnected,
+        onRequestDuplexAudio = onRequestDuplexAudio,
+        onStopDuplexAudio = onStopDuplexAudio,
+        onRequestMicPermission = onRequestMicPermission
+    )
+
     DexCard {
         DexSectionHeader("Quick Actions")
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -513,19 +600,30 @@ private fun ConnectContent(
                 DexTile("Send Files", Icons.Default.FolderOpen, isConnected, modifier = Modifier.weight(1f)) {
                     onOpenShareTab()
                 }
+                DexTile("My Files", Icons.Default.OpenInNew, true, modifier = Modifier.weight(1f)) {
+                    onOpenMyFiles()
+                }
+                DexTile("Push Clip", Icons.Default.AttachFile, isConnected, modifier = Modifier.weight(1f)) {
+                    quickNote = if (onPushClipboard()) "Clipboard sent to Mac" else "Clipboard is empty"
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DexTile("Trackpad", Icons.Default.TouchApp, isConnected, modifier = Modifier.weight(1f)) {
                     onOpenPadTab()
                 }
                 DexTile("DeX Deck", Icons.Default.Dashboard, isConnected, modifier = Modifier.weight(1f)) {
                     onOpenDeckTab()
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DexTile("Snap DeX", Icons.Default.CameraAlt, isConnected, modifier = Modifier.weight(1f)) {
                     onCommand(CommandType.SNAP_DEX)
                 }
-                DexTile("Push Clip", Icons.Default.AttachFile, isConnected, modifier = Modifier.weight(1f)) {
-                    quickNote = if (onPushClipboard()) "Clipboard sent to Mac" else "Clipboard is empty"
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DexTile("Focus DeX", Icons.Default.Computer, isConnected, modifier = Modifier.weight(1f)) {
+                    onCommand(CommandType.FOCUS_DEX)
+                }
+                DexTile("Play/Pause", Icons.Default.PlayArrow, isConnected, modifier = Modifier.weight(1f)) {
+                    onCommand(CommandType.MEDIA_PLAY_PAUSE)
                 }
                 DexTile("Lock Mac", Icons.Default.Lock, isConnected, modifier = Modifier.weight(1f)) {
                     onCommand(CommandType.LOCK_MAC)
@@ -539,6 +637,106 @@ private fun ConnectContent(
 
     if (macTelemetry != null) {
         MacTelemetryCard(macTelemetry)
+    }
+}
+
+@Composable
+private fun DuplexAudioCard(
+    audioPlaybackState: AudioPlaybackState,
+    audioMode: AudioStreamMode,
+    hasMicPermission: Boolean,
+    isConnected: Boolean,
+    onRequestDuplexAudio: (Boolean, UpSource) -> Unit,
+    onStopDuplexAudio: () -> Unit,
+    onRequestMicPermission: () -> Unit
+) {
+    val (pillText, pillColor) = when (audioPlaybackState) {
+        is AudioPlaybackState.Playing -> {
+            val via = if (audioPlaybackState.isUSB) "USB" else "Wi-Fi"
+            "$via · ${audioPlaybackState.bufferMs}ms" to DexColors.Emerald
+        }
+        is AudioPlaybackState.Connecting -> "Linking..." to DexColors.Amber
+        is AudioPlaybackState.Error -> "Error" to DexColors.Coral
+        AudioPlaybackState.Idle -> "Standby" to DexColors.TextMuted
+    }
+    val isActive = audioPlaybackState is AudioPlaybackState.Playing || audioPlaybackState is AudioPlaybackState.Connecting
+    val macToPhoneOn = isActive && audioMode.down
+    val micToMacOn = isActive && audioMode.up == UpSource.MIC
+    val bothOn = macToPhoneOn && micToMacOn
+
+    DexCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            DexSectionHeader("Duplex Audio")
+            DexStatusPill(text = pillText, dotColor = pillColor)
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DexTile(
+                label = "Mac → Phone",
+                icon = Icons.AutoMirrored.Filled.VolumeUp,
+                enabled = isConnected || isActive,
+                active = macToPhoneOn && !micToMacOn,
+                modifier = Modifier.weight(1f)
+            ) {
+                if (macToPhoneOn && !micToMacOn) onStopDuplexAudio()
+                else onRequestDuplexAudio(true, UpSource.OFF)
+            }
+            DexTile(
+                label = "Phone Mic",
+                icon = Icons.Default.Mic,
+                enabled = isConnected || isActive,
+                active = micToMacOn && !macToPhoneOn,
+                modifier = Modifier.weight(1f)
+            ) {
+                if (!hasMicPermission) {
+                    onRequestMicPermission()
+                } else if (micToMacOn && !macToPhoneOn) {
+                    onStopDuplexAudio()
+                } else {
+                    onRequestDuplexAudio(false, UpSource.MIC)
+                }
+            }
+            DexTile(
+                label = "Both Ways",
+                icon = Icons.Default.Bolt,
+                enabled = isConnected || isActive,
+                active = bothOn,
+                modifier = Modifier.weight(1f)
+            ) {
+                if (!hasMicPermission) {
+                    onRequestMicPermission()
+                } else if (bothOn) {
+                    onStopDuplexAudio()
+                } else {
+                    onRequestDuplexAudio(true, UpSource.MIC)
+                }
+            }
+        }
+        if (!hasMicPermission) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Grant Mic permission for Phone → Mac audio.",
+                    fontSize = 11.sp,
+                    color = DexColors.Amber,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onRequestMicPermission) {
+                    Text("Allow Mic", fontSize = 11.sp, color = DexColors.Cyan)
+                }
+            }
+        } else if (audioPlaybackState is AudioPlaybackState.Error) {
+            Spacer(Modifier.height(6.dp))
+            Text(audioPlaybackState.message, fontSize = 11.sp, color = DexColors.Coral)
+        }
     }
 }
 

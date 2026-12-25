@@ -15,6 +15,10 @@ import java.io.File
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aymen.dexbridge.android.GalaxDeckCompanionApp
+import com.aymen.dexbridge.android.audio.AudioCapturePermissions
+import com.aymen.dexbridge.android.audio.AudioPlaybackState
+import com.aymen.dexbridge.android.audio.AudioStreamMode
+import com.aymen.dexbridge.android.audio.UpSource
 import com.aymen.dexbridge.android.service.BridgeForegroundService
 import com.aymen.dexbridge.android.service.DexNotificationListener
 import com.aymen.dexbridge.android.share.BinaryTransferClient
@@ -90,6 +94,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val connectionState: StateFlow<ConnectionState> = app.bridgeClient.connectionState
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConnectionState.Disconnected)
+
+    val audioPlaybackState: StateFlow<AudioPlaybackState> = app.audioStreamClient.state
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudioPlaybackState.Idle)
+
+    val audioMode: StateFlow<AudioStreamMode> = app.audioStreamClient.mode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudioStreamMode())
+
+    private val _hasMicPermission = MutableStateFlow(AudioCapturePermissions.hasMicPermission(app))
+    val hasMicPermission: StateFlow<Boolean> = _hasMicPermission.asStateFlow()
 
     val discoveredHosts: StateFlow<List<DiscoveredMacHost>> = app.bonjourDiscovery.discoveredHosts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -265,7 +278,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ).orEmpty()
         val cn = ComponentName(app, DexNotificationListener::class.java).flattenToString()
         _notificationAccessGranted.value = flat.contains(cn)
+        _hasMicPermission.value = AudioCapturePermissions.hasMicPermission(app)
         _telemetry.value = DeviceTelemetryReader(app).read()
+    }
+
+    fun requestDuplexAudioMode(down: Boolean, up: UpSource) {
+        val newMode = AudioStreamMode(down = down, up = up)
+        app.audioStreamClient.requestMode(newMode)
+        if (!down && up == UpSource.OFF) {
+            app.audioStreamClient.stop()
+            return
+        }
+        val state = app.audioStreamClient.state.value
+        if (state is AudioPlaybackState.Idle || state is AudioPlaybackState.Error) {
+            val connHost = (app.bridgeClient.connectionState.value as? ConnectionState.Connected)?.host
+            val host = connHost ?: prefs.getString("host", null)
+            val token = prefs.getString("token", null)
+            if (!host.isNullOrBlank() && !token.isNullOrBlank()) {
+                app.audioStreamClient.start(host = host, token = token)
+            } else {
+                _scanStatusMessage.value = "Link Mac first to start duplex audio"
+            }
+        }
+    }
+
+    fun stopDuplexAudio() {
+        app.audioStreamClient.stop()
+    }
+
+    fun reconnectSaved() {
+        val savedHost = prefs.getString("host", null)
+        val savedPort = prefs.getInt("port", BridgeMessage.DEFAULT_PORT)
+        val savedToken = prefs.getString("token", null)
+        val savedRemote = prefs.getString("remote_url", null)
+        if (!savedToken.isNullOrBlank() && (!savedHost.isNullOrBlank() || !savedRemote.isNullOrBlank())) {
+            app.bridgeClient.setPairingToken(savedToken)
+            app.bridgeClient.setRemoteWssUrl(savedRemote)
+            BridgeForegroundService.start(app, savedHost.orEmpty(), savedPort, savedToken, savedRemote)
+        } else {
+            _scanStatusMessage.value = "Scan Mac QR code first"
+        }
     }
 
     fun connect(host: String, port: Int = BridgeMessage.DEFAULT_PORT) {

@@ -200,39 +200,39 @@ final class BridgeViewModel {
 
     var menuBarIconName: String {
         switch status {
+        case .running, .launchingScrcpy:
+            return "display.and.arrow.down"
+        case .waitingForPhone:
+            return "antenna.radiowaves.left.and.right"
+        case .error:
+            return "exclamationmark.triangle"
         case .idle:
             if companionDeviceName != nil {
                 return companionTransport == .tunnel ? "globe" : "iphone.radiowaves.left.and.right"
             }
             return "rectangle.connected.to.line.below"
-        case .waitingForPhone:
-            return "antenna.radiowaves.left.and.right"
-        case .launchingScrcpy, .running:
-            return "display.and.arrow.down"
-        case .error:
-            return "exclamationmark.triangle"
         }
     }
 
     var statusTitle: String {
         switch status {
-        case .idle:
-            if let name = companionDeviceName {
-                let via = companionTransport == .tunnel ? "Online · Cloudflare" : "Connected · Wi-Fi"
-                return "\(via) (\(name))"
-            }
-            if isRemoteTunnelActive && remoteTunnelURL != nil {
-                return "Ready · Cloudflare Link Active"
-            }
-            return "Ready to Connect"
+        case .running(let serial):
+            return "DeX Active · \(serial)"
+        case .launchingScrcpy(let serial):
+            return "Launching DeX (\(serial))..."
         case .waitingForPhone(let attempt, let ip):
             return "Waiting for Phone (\(ip)) · #\(attempt)"
-        case .launchingScrcpy(let serial):
-            return "Launching Desktop (\(serial))..."
-        case .running(let serial):
-            return "Desktop Active · \(serial)"
         case .error(let message):
             return message
+        case .idle:
+            if let name = companionDeviceName {
+                let via = companionTransport == .tunnel ? "Online · Cloudflare" : "Wi-Fi Linked"
+                return "\(via) · \(name)"
+            }
+            if isRemoteTunnelActive && remoteTunnelURL != nil {
+                return "Standby · Cloudflare Ready"
+            }
+            return "Ready to Connect"
         }
     }
 

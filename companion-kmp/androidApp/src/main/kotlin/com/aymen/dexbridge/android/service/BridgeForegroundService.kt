@@ -51,7 +51,9 @@ class BridgeForegroundService : Service() {
         val token = intent?.getStringExtra(EXTRA_TOKEN) ?: prefs.getString("token", null)
         val remoteUrl = intent?.getStringExtra(EXTRA_REMOTE_URL) ?: prefs.getString("remote_url", null)
 
-        startForeground(NOTIFICATION_ID, buildNotification("Connecting to Mac..."))
+        val currentState = app.bridgeClient.connectionState.value
+        val initialText = formatNotificationText(currentState)
+        startForeground(NOTIFICATION_ID, buildNotification(initialText))
 
         if (!token.isNullOrBlank()) {
             app.bridgeClient.setPairingToken(token)
@@ -93,27 +95,28 @@ class BridgeForegroundService : Service() {
         )
     }
 
+    private fun formatNotificationText(state: ConnectionState): String = when (state) {
+        is ConnectionState.Connected -> if (state.isRemote) {
+            "Online via Cloudflare (${state.host})"
+        } else {
+            "Connected on Wi-Fi (${state.host})"
+        }
+        is ConnectionState.Connecting -> if (state.isRemote) {
+            "Connecting online (Cloudflare)..."
+        } else {
+            "Connecting to ${state.host}..."
+        }
+        ConnectionState.Discovering -> "Searching for Mac..."
+        is ConnectionState.Error -> "Retrying (${state.message})..."
+        ConnectionState.Disconnected -> "Disconnected"
+    }
+
     private fun observeConnectionState(app: GalaxDeckCompanionApp) {
         stateJob?.cancel()
         val nm = getSystemService(NotificationManager::class.java)
         stateJob = serviceScope.launch {
             app.bridgeClient.connectionState.collect { state ->
-                val text = when (state) {
-                    is ConnectionState.Connected -> if (state.isRemote) {
-                        "Online via Cloudflare (${state.host})"
-                    } else {
-                        "Connected on Wi-Fi (${state.host})"
-                    }
-                    is ConnectionState.Connecting -> if (state.isRemote) {
-                        "Connecting online (Cloudflare)..."
-                    } else {
-                        "Connecting to ${state.host}..."
-                    }
-                    ConnectionState.Discovering -> "Searching for Mac..."
-                    is ConnectionState.Error -> "Retrying (${state.message})..."
-                    ConnectionState.Disconnected -> "Disconnected"
-                }
-                nm.notify(NOTIFICATION_ID, buildNotification(text))
+                nm.notify(NOTIFICATION_ID, buildNotification(formatNotificationText(state)))
             }
         }
     }

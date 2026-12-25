@@ -59,6 +59,7 @@ class BridgeClient(
 
     private val outgoingQueue = Channel<BridgeMessage>(capacity = Channel.BUFFERED)
     private var sessionJob: Job? = null
+    private var activeTargetKey: String? = null
 
     fun connect(
         host: String,
@@ -68,64 +69,124 @@ class BridgeClient(
         if (remoteWssUrl != null) {
             setRemoteWssUrl(remoteWssUrl)
         }
+        val cleanHost = host.trim()
+        val directIsWss = cleanHost.startsWith("wss://") || cleanHost.startsWith("https://")
+        val normalizedDirectWss = if (directIsWss) {
+            cleanHost.replaceFirst("https://", "wss://").removeSuffix("/")
+        } else null
+        val remoteUrl = normalizedDirectWss ?: currentRemoteWssUrl
+        val targetKey = "$cleanHost|$port|${remoteUrl.orEmpty()}"
+
+        // Strict priority guard: never tear down an already-live Wi-Fi link or duplicate connect attempt.
+        val currentState = _connectionState.value
+        if (sessionJob?.isActive == true) {
+            if (currentState is ConnectionState.Connected && !currentState.isRemote &&
+                !directIsWss && currentState.host == cleanHost && currentState.port == port
+            ) {
+                return
+            }
+            if (targetKey == activeTargetKey &&
+                (currentState is ConnectionState.Connected || currentState is ConnectionState.Connecting)
+            ) {
+                return
+            }
+        }
+
+        activeTargetKey = targetKey
         sessionJob?.cancel()
         sessionJob = scope.launch(Dispatchers.Default) {
-            var backoffMs = 1_500L
+            var backoffMs = 3_000L
+            var hasWifiEverConnected = false
+
             while (isActive) {
                 var lastError: String? = null
-                val cleanHost = host.trim()
-                val directIsWss = cleanHost.startsWith("wss://") || cleanHost.startsWith("https://")
-                val normalizedDirectWss = if (directIsWss) {
-                    cleanHost.replaceFirst("https://", "wss://").removeSuffix("/")
-                } else null
-
-                val remoteUrl = normalizedDirectWss ?: currentRemoteWssUrl
+                var stayedConnected = false
 
                 // 1) Prefer fast direct LAN WebSocket when a local IP is provided.
                 if (cleanHost.isNotEmpty() && !directIsWss) {
                     val wsUrl = "ws://$cleanHost:$port/bridge"
-                    _connectionState.value = ConnectionState.Connecting(cleanHost, port, isRemote = false)
-                    val result = runWebSocketSession(
+                    emitConnectingIfNeeded(cleanHost, port, isRemote = false)
+                    val (connected, err) = runWebSocketSession(
                         urlString = wsUrl,
                         displayHost = cleanHost,
                         displayPort = port,
                         isRemote = false
                     )
-                    if (result == null) {
-                        backoffMs = 1_500L
+                    if (connected) {
+                        hasWifiEverConnected = true
+                        stayedConnected = true
+                        backoffMs = 3_000L
+                        // Give Wi-Fi one calm retry before falling back to Cloudflare.
+                        if (isActive) {
+                            delay(2_000L)
+                            val (reconnected, retryErr) = runWebSocketSession(
+                                urlString = wsUrl,
+                                displayHost = cleanHost,
+                                displayPort = port,
+                                isRemote = false
+                            )
+                            if (reconnected) {
+                                continue
+                            }
+                            lastError = retryErr
+                        }
                     } else {
-                        lastError = result
+                        lastError = err
+                        // If Wi-Fi worked before, retry it once more before falling back to tunnel.
+                        if (hasWifiEverConnected && isActive) {
+                            delay(2_000L)
+                            val (reconnected, retryErr) = runWebSocketSession(
+                                urlString = wsUrl,
+                                displayHost = cleanHost,
+                                displayPort = port,
+                                isRemote = false
+                            )
+                            if (reconnected) {
+                                backoffMs = 3_000L
+                                continue
+                            }
+                            lastError = retryErr
+                        }
                     }
                 }
 
-                // 2) Fallback to encrypted Cloudflare Tunnel WSS (works over 5G / dorm Wi-Fi).
+                // 2) Fallback to encrypted Cloudflare Tunnel WSS (stands by silently while Wi-Fi is active).
                 if (isActive && !remoteUrl.isNullOrBlank()) {
                     val wsUrl = if (remoteUrl.endsWith("/bridge")) remoteUrl else "$remoteUrl/bridge"
                     val displayHost = remoteUrl
                         .removePrefix("wss://")
                         .substringBefore("/")
-                    _connectionState.value = ConnectionState.Connecting(displayHost, 443, isRemote = true)
-                    val result = runWebSocketSession(
+                    emitConnectingIfNeeded(displayHost, 443, isRemote = true)
+                    val (connected, err) = runWebSocketSession(
                         urlString = wsUrl,
                         displayHost = displayHost,
                         displayPort = 443,
                         isRemote = true
                     )
-                    if (result == null) {
-                        backoffMs = 1_500L
+                    if (connected) {
+                        stayedConnected = true
+                        backoffMs = 3_000L
                     } else {
-                        lastError = result
+                        lastError = err
                     }
                 }
 
                 if (!isActive) break
-                if (lastError != null) {
+                if (!stayedConnected && lastError != null) {
                     _connectionState.value = ConnectionState.Error(lastError)
                 }
-                delay(backoffMs)
-                backoffMs = (backoffMs * 2).coerceAtMost(8_000L)
+                delay(if (stayedConnected) 4_000L else backoffMs)
+                backoffMs = if (stayedConnected) 3_000L else (backoffMs * 2).coerceAtMost(20_000L)
             }
         }
+    }
+
+    private fun emitConnectingIfNeeded(host: String, port: Int, isRemote: Boolean) {
+        val current = _connectionState.value
+        if (current is ConnectionState.Connecting && current.isRemote == isRemote && current.host == host) {
+            return
+        }
+        _connectionState.value = ConnectionState.Connecting(host, port, isRemote = isRemote)
     }
 
     private suspend fun runWebSocketSession(
@@ -133,9 +194,11 @@ class BridgeClient(
         displayHost: String,
         displayPort: Int,
         isRemote: Boolean
-    ): String? {
+    ): Pair<Boolean, String?> {
+        var didConnect = false
         return try {
             httpClient.webSocket(urlString = urlString) {
+                didConnect = true
                 _connectionState.value = ConnectionState.Connected(displayHost, displayPort, isRemote = isRemote)
 
                 val hello = helloFactory().copy(
@@ -162,11 +225,11 @@ class BridgeClient(
                     senderJob.cancel()
                 }
             }
-            null
+            didConnect to null
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            t.message ?: if (isRemote) "Tunnel unreachable" else "Wi-Fi unreachable"
+            didConnect to (t.message ?: if (isRemote) "Tunnel unreachable" else "Wi-Fi unreachable")
         }
     }
 
@@ -174,6 +237,7 @@ class BridgeClient(
         outgoingQueue.trySend(message).isSuccess
 
     fun disconnect() {
+        activeTargetKey = null
         sessionJob?.cancel()
         sessionJob = null
         _connectionState.value = ConnectionState.Disconnected

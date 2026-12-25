@@ -26,6 +26,8 @@ final class CompanionServerService: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.aymen.galaxdeck.companion-server")
     private var listener: NWListener?
     private var activeConnection: NWConnection?
+    private var activeTransport: CompanionTransport?
+    private var pendingDisconnectWorkItem: DispatchWorkItem?
     private var isAuthenticated = false
     private(set) var pairingToken: String
     var onEvent: (@Sendable (CompanionIncomingEvent) -> Void)?
@@ -44,8 +46,11 @@ final class CompanionServerService: @unchecked Sendable {
         let fresh = Self.generateRandomToken()
         UserDefaults.standard.set(fresh, forKey: Self.tokenDefaultsKey)
         pairingToken = fresh
+        pendingDisconnectWorkItem?.cancel()
+        pendingDisconnectWorkItem = nil
         activeConnection?.cancel()
         activeConnection = nil
+        activeTransport = nil
         isAuthenticated = false
         return fresh
     }
@@ -77,8 +82,11 @@ final class CompanionServerService: @unchecked Sendable {
     }
 
     func stop() {
+        pendingDisconnectWorkItem?.cancel()
+        pendingDisconnectWorkItem = nil
         activeConnection?.cancel()
         activeConnection = nil
+        activeTransport = nil
         listener?.cancel()
         listener = nil
         isAuthenticated = false
@@ -220,27 +228,36 @@ final class CompanionServerService: @unchecked Sendable {
     }
 
     private func handleNewConnection(_ connection: NWConnection) {
-        let previous = activeConnection
-        activeConnection = connection
-        isAuthenticated = false
-        previous?.cancel()
-
+        // Keep any existing authenticated session alive until this candidate authenticates.
+        // Priority is enforced on `hello` (Wi-Fi always wins over Cloudflare).
         connection.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
             switch state {
             case .ready:
                 self.receiveNextMessage(on: connection)
             case .failed, .cancelled:
-                // Only emit disconnect if this is still the active connection.
+                // Only schedule disconnect if this is still the active connection.
                 guard self.activeConnection === connection else { return }
                 self.activeConnection = nil
+                self.activeTransport = nil
                 self.isAuthenticated = false
-                self.onEvent?(.disconnected)
+                self.scheduleDisconnectNotification()
             default:
                 break
             }
         }
         connection.start(queue: queue)
+    }
+
+    private func scheduleDisconnectNotification() {
+        pendingDisconnectWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.activeConnection == nil, !self.isAuthenticated else { return }
+            self.pendingDisconnectWorkItem = nil
+            self.onEvent?(.disconnected)
+        }
+        pendingDisconnectWorkItem = work
+        queue.asyncAfter(deadline: .now() + 1.5, execute: work)
     }
 
     private static func isLoopback(endpoint: NWEndpoint) -> Bool {
@@ -275,21 +292,42 @@ final class CompanionServerService: @unchecked Sendable {
         if type == "hello" {
             let token = obj["pairingToken"] as? String ?? ""
             guard constantTimeEquals(token, pairingToken) else {
-                isAuthenticated = false
                 onEvent?(.rejected(reason: "Invalid QR pairing token"))
                 connection.cancel()
                 return
             }
-            isAuthenticated = true
             let deviceName = obj["deviceName"] as? String ?? "Android"
             let model = obj["model"] as? String ?? "Samsung"
             let declaredTransport = (obj["transport"] as? String)?.lowercased()
             let isTunnel = (declaredTransport == "tunnel") || Self.isLoopback(endpoint: connection.endpoint)
-            onEvent?(.connected(deviceName: deviceName, model: model, transport: isTunnel ? .tunnel : .wifi))
+            let newTransport: CompanionTransport = isTunnel ? .tunnel : .wifi
+
+            // Strict priority: never let a lower-priority Cloudflare socket replace a live Wi-Fi session.
+            if activeConnection != nil, activeConnection !== connection, isAuthenticated,
+               activeTransport == .wifi, newTransport == .tunnel {
+                connection.cancel()
+                return
+            }
+
+            let wasSameLink = isAuthenticated && activeTransport == newTransport && activeConnection !== nil
+            pendingDisconnectWorkItem?.cancel()
+            pendingDisconnectWorkItem = nil
+
+            let previous = activeConnection
+            activeConnection = connection
+            activeTransport = newTransport
+            isAuthenticated = true
+            if previous !== connection {
+                previous?.cancel()
+            }
+
+            if !wasSameLink {
+                onEvent?(.connected(deviceName: deviceName, model: model, transport: newTransport))
+            }
             return
         }
 
-        guard isAuthenticated else {
+        guard isAuthenticated, activeConnection === connection else {
             connection.cancel()
             return
         }
